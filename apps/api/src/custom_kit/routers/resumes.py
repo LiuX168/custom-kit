@@ -6,13 +6,19 @@ from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
 from custom_kit.core.config import Settings, get_settings
+from custom_kit.domain.models import Language
 from custom_kit.domain.resume import (
     CandidateProfileRead,
     CandidateProfileUpdate,
     DiagnosisRequest,
     DiagnosisResult,
+    ResumeDensity,
+    ResumeExemplarImportRequest,
+    ResumeExemplarRead,
+    ResumeExemplarUpdate,
     ResumeExportFormat,
     ResumeGenerateRequest,
+    ResumeTemplateName,
     ResumeUpdate,
     ResumeVersionRead,
 )
@@ -42,6 +48,42 @@ def update_profile(
 ) -> CandidateProfileRead:
     """Replace the local candidate profile for future resume versions."""
     return service.update_profile(payload)
+
+
+@router.get("/exemplars", response_model=list[ResumeExemplarRead])
+def list_exemplars(
+    service: Annotated[ResumeService, Depends(get_resume_service)],
+    role_category: str | None = None,
+    lang: Language = "zh",
+) -> list[ResumeExemplarRead]:
+    return service.list_exemplars(role_category=role_category, lang=lang)
+
+
+@router.post("/exemplars", response_model=ResumeExemplarRead, status_code=status.HTTP_201_CREATED)
+async def import_exemplar(
+    payload: ResumeExemplarImportRequest,
+    service: Annotated[ResumeService, Depends(get_resume_service)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ResumeExemplarRead:
+    """Keep only abstract writing patterns from the supplied text or GitHub file."""
+    return await service.import_exemplar(payload, settings=settings)
+
+
+@router.patch("/exemplars/{exemplar_id}", response_model=ResumeExemplarRead)
+def update_exemplar(
+    exemplar_id: str,
+    payload: ResumeExemplarUpdate,
+    service: Annotated[ResumeService, Depends(get_resume_service)],
+) -> ResumeExemplarRead:
+    return service.update_exemplar(exemplar_id, payload)
+
+
+@router.delete("/exemplars/{exemplar_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_exemplar(
+    exemplar_id: str, service: Annotated[ResumeService, Depends(get_resume_service)]
+) -> Response:
+    service.delete_exemplar(exemplar_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/diagnose", response_model=DiagnosisResult)
@@ -101,9 +143,12 @@ def export_resume(
     resume_id: str,
     service: Annotated[ResumeService, Depends(get_resume_service)],
     format: ResumeExportFormat = "html",
+    template: ResumeTemplateName | None = None,
+    density: ResumeDensity | None = None,
 ) -> Response:
     """Export a resume as single-column HTML, searchable PDF or Markdown."""
-    return Response(service.export_resume(resume_id, format=format), media_type=_MEDIA[format])
+    content = service.export_resume(resume_id, format=format, template=template, density=density)
+    return Response(content, media_type=_MEDIA[format])
 
 
 @router.delete("/{resume_id}", status_code=status.HTTP_204_NO_CONTENT)

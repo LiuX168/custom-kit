@@ -6,55 +6,182 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
   <title>$candidate_name - $target_title</title>
   <style>
-    @page { size: A4; margin: 14mm 16mm; }
+    @page { size: A4; margin: $page_margin; }
     body {
+      --ink: #0f2942;
+      --accent: #1d5b8c;
+      --muted: #465a6d;
+      --rule: #d5dfe8;
+      --tag: #eef5fb;
+      --section-gap: 11pt;
+      --item-gap: 7pt;
+      --line-gap: 2pt;
       margin: 0;
-      color: #202e39;
-      font: 10.5pt/1.45 Arial, Helvetica, "Microsoft YaHei", "PingFang SC", sans-serif;
+      color: #223448;
+      font: 10.3pt/1.43 Arial, Helvetica, "Microsoft YaHei", "PingFang SC", sans-serif;
       overflow-wrap: anywhere;
       orphans: 2;
       widows: 2;
     }
-    :lang(zh-CN) body {
+    body:lang(zh-CN) {
       font-family: "Microsoft YaHei", "PingFang SC", Arial, Helvetica, sans-serif;
-      line-height: 1.56;
+      line-height: 1.52;
     }
-    header, article, .skill, li { break-inside: avoid; }
+    header, article, .skill, li, .entry-heading { break-inside: avoid; }
+    h1, h2, h3, .entry-heading, .background { break-after: avoid; }
+    section:last-child:has(> article:only-of-type) { break-before: avoid; }
     h1, h2, h3, p, ul { margin: 0; }
-    h1, h2, h3 { color: #152f43; line-height: 1.3; break-after: avoid; }
-    h1 { font-size: 23pt; line-height: 1.16; }
-    .target { margin-top: 3pt; color: #15576a; font-size: 13pt; font-weight: bold; }
-    .contact { margin-top: 2pt; color: #405160; font-size: 10pt; }
-    h2 {
-      margin: 12pt 0 5pt;
-      padding-bottom: 2.5pt;
-      border-bottom: 0.8pt solid #8aa7b0;
-      color: #15576a;
-      font-size: 12pt;
+    h1, h2, h3, strong { color: var(--ink); }
+    h1, h2, h3 { line-height: 1.28; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12pt;
+      padding-bottom: 8pt;
     }
-    h3 { margin-bottom: 2.5pt; font-size: 11pt; }
-    h3 span { color: #405160; font-size: 10pt; font-weight: normal; }
-    article + article { margin-top: 7pt; }
-    .skill + .skill { margin-top: 1pt; }
-    strong { color: #152f43; }
-    ul { padding-left: 16pt; }
-    li { padding-left: 1pt; }
-    li + li { margin-top: 2pt; }
+    .t-classic header { border-bottom: 1.8pt solid #1e3a5f; }
+    h1 { font-size: 2.28em; line-height: 1.16; letter-spacing: -0.015em; }
+    .target { margin-top: 3pt; color: var(--accent); font-size: 1.2em; font-weight: 700; }
+    .contact { max-width: 52%; color: var(--muted); text-align: right; font-size: .94em; }
+    h2 {
+      margin: var(--section-gap) 0 5pt;
+      padding: 0 0 2pt;
+      color: var(--accent);
+      font-size: 1.18em;
+      border-bottom: .8pt solid var(--rule);
+    }
+    .t-classic h2 { border-left: 3pt solid #1d5b8c; padding-left: 6pt; }
+    .skill {
+      display: grid;
+      grid-template-columns: 116px minmax(0, 1fr);
+      column-gap: 9pt;
+      align-items: baseline;
+    }
+    .skill strong { font-size: .93em; line-height: 1.3; text-wrap: balance; }
+    .skill:lang(zh-CN) strong { font-size: 9pt; letter-spacing: -.04em; }
+    :is(.t-latex, .t-modern):lang(en) .skill {
+      grid-template-columns: min(35%, 208px) minmax(0, 1fr);
+    }
+    .skill + .skill { margin-top: var(--line-gap); }
+    article + article { margin-top: var(--item-gap); }
+    .entry-heading {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12pt;
+      margin-bottom: var(--line-gap);
+    }
+    h3 { font-size: 1.08em; }
+    h3 span { font-size: .91em; font-weight: 400; }
+    .period, h3 span, .project-meta, .background { color: var(--muted); }
+    .period {
+      flex: 0 0 auto;
+      max-width: 44%;
+      text-align: right;
+      font-size: .94em;
+      font-variant-numeric: tabular-nums;
+    }
+    .project-meta { margin-top: var(--line-gap); font-size: .93em; }
+    .tech {
+      display: inline-block;
+      max-width: 100%;
+      box-sizing: border-box;
+      padding: 0 5pt;
+      border-radius: 3pt;
+      background: var(--tag);
+      color: var(--accent);
+      font-size: .95em;
+      font-weight: 600;
+    }
+    .background { margin-bottom: var(--line-gap); font-size: .96em; }
+    ul { padding-left: 1.32em; }
+    li { padding-left: .12em; text-wrap: pretty; }
+    li::marker { color: var(--accent); }
+    li + li { margin-top: var(--line-gap); }
+
+    /* Centered, monochrome academic style. */
+    body.t-latex {
+      --ink: #000000;
+      --muted: #000000;
+      --accent: #000000;
+      --section-gap: 8pt;
+      --item-gap: 5pt;
+      color: #000000;
+      font-family: "Times New Roman", "Songti SC", SimSun, serif;
+      line-height: 1.32;
+    }
+    .t-latex header { display: block; text-align: center; padding-bottom: 0; }
+    .t-latex:lang(zh-CN) :is(h1, h2, h3, strong) {
+      font-family: "Times New Roman", "Microsoft YaHei", "PingFang SC", serif;
+    }
+    .t-latex .target { margin-top: 1pt; font-size: 1.12em; font-weight: 400; }
+    .t-latex .contact { margin-top: 2pt; max-width: none; text-align: center; }
+    .t-latex h2 {
+      padding-bottom: 1pt;
+      border-bottom: 1pt solid #111;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      font-size: 1.12em;
+    }
+    .t-latex .period, .t-latex .tech { font-style: italic; }
+    .t-latex .tech { padding: 0; background: transparent; font-weight: 400; font-size: 1em; }
+
+    /* The band also prints when browser background graphics are disabled. */
+    .t-modern {
+      --ink: #14283c;
+      --accent: #0e7490;
+      --tag: #ecfeff;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .t-modern header { padding: 12pt 14pt; background: #14283c; }
+    .t-modern h1 { color: white; }
+    .t-modern .target { color: #7dd3fc; }
+    .t-modern .contact { color: #dbe7f3; }
+    .t-modern .skill-grid {
+      padding: 6pt 9pt;
+      background: #f8fafc;
+      border: .7pt solid #e2e8f0;
+      border-radius: 3pt;
+    }
+
+    body.d-compact {
+      --section-gap: 7pt;
+      --item-gap: 4pt;
+      --line-gap: 1pt;
+      font-size: 9.6pt;
+      line-height: 1.33;
+    }
+    .d-compact h2 { margin-bottom: 3pt; }
+    .d-compact.t-latex { --section-gap: 6pt; --item-gap: 3pt; line-height: 1.27; }
+    .d-compact.t-modern header { padding: 8pt 10pt; }
+    .d-compact.t-modern .skill-grid { padding: 4pt 7pt; }
     @media screen {
       html { background: #eef2f4; }
       body {
-        max-width: 178mm;
+        box-sizing: border-box;
+        max-width: 210mm;
+        min-height: 297mm;
         margin: 0 auto;
-        padding: min(6vw, 16mm);
+        padding: $page_margin;
         background: white;
       }
     }
+    @media screen and (max-width: 560px) {
+      body { padding: 5vw; }
+      header, .entry-heading { gap: 6pt; flex-wrap: wrap; }
+      .contact, .period { max-width: 100%; text-align: left; }
+      .skill { grid-template-columns: 32% minmax(0, 1fr); }
+    }
   </style>
 </head>
-<body>
+<body class="$theme_class $density_class">
   <header>
-    <h1>$candidate_name</h1>
-    <p class="target">$target_title</p>
+    <div>
+      <h1>$candidate_name</h1>
+      <p class="target">$target_title</p>
+    </div>
     $contact
   </header>
   $summary

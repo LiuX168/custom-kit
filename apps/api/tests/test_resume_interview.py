@@ -144,7 +144,7 @@ async def test_git_bullet_uses_reviewed_subjects_and_metrics(client: TestClient)
         target_title="Developer", target_skills=[], approved_evidence=[card], use_llm=False
     )
     assert "Repository:" not in markdown and "Recent commits:" not in markdown
-    assert "Bound search requests. Add retry tests (latency 45ms)." in markdown
+    assert "Bound search requests. Add retry tests (**latency 45ms**)." in markdown
     assert validate_resume_traceability(payload, [card]) == []
 
 
@@ -405,7 +405,7 @@ def test_resume_and_interview_flow(client: TestClient) -> None:
     assert html.status_code == 200 and html.headers["content-type"].startswith("text/html")
     assert "<script>" not in html.text and escape(structured["candidate_name"]) in html.text
     assert "45ms" in html.text and card.id not in html.text
-    assert "@page { size: A4; margin: 14mm 16mm; }" in html.text
+    assert "@page { size: A4; margin: 13mm 15mm; }" in html.text
     assert "https://" not in html.text
     assert client.get(f"{url}/export?format=docx").status_code == 422
     markdown = client.get(f"{url}/export?format=markdown")

@@ -5,7 +5,7 @@ import json
 from custom_kit.domain.interview import GeneratedInterviewBatch, InterviewCoaching
 from custom_kit.domain.jd import JDParsedOutput
 from custom_kit.domain.llm import LLMRequest, LLMResponse, LLMUsage, ToolCall
-from custom_kit.domain.resume import ResumeLLMProposal
+from custom_kit.domain.resume import ResumeExemplarStyle, ResumeLLMProposal, ResumeReviewProposal
 
 
 class MockLLMProvider:
@@ -46,6 +46,10 @@ class MockLLMProvider:
             content = JDParsedOutput().model_dump_json()
         elif structured and request.task_name == "resume_tailor":
             content = ResumeLLMProposal().model_dump_json()
+        elif structured and request.task_name == "resume_review":
+            content = ResumeReviewProposal().model_dump_json()
+        elif structured and request.task_name == "exemplar_distill":
+            content = ResumeExemplarStyle().model_dump_json()
         elif structured and request.task_name == "interview_generate":
             content = GeneratedInterviewBatch().model_dump_json()
         elif structured and request.task_name == "interview_practice":

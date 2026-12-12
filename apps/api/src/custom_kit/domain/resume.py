@@ -10,6 +10,52 @@ from custom_kit.domain.llm import CloudProviderName
 from custom_kit.domain.models import Language, ResumeBullet
 
 ResumeExportFormat = Literal["html", "pdf", "markdown"]
+ResumeTemplateName = Literal["classic", "latex", "modern"]
+ResumeDensity = Literal["standard", "compact"]
+
+
+class ResumeExemplarStyle(BaseModel):
+    """Only these abstract fields may be used as writing guidance."""
+
+    style_notes: str = ""
+    bullet_patterns: list[str] = Field(default_factory=list)
+    section_tips: list[str] = Field(default_factory=list)
+
+
+class ResumeExemplarRead(ResumeExemplarStyle):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    title: str
+    role_category: str
+    source_url: str | None = None
+    enabled: bool = True
+    is_builtin: bool = False
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class ResumeExemplarImportRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    title: str = Field(min_length=1, max_length=200)
+    role_category: str = Field(default="ai_engineer", min_length=1, max_length=64)
+    raw_text: str = ""
+    source_url: str | None = Field(default=None, max_length=1000)
+    use_llm: bool = False
+    llm_provider: CloudProviderName | None = None
+    lang: Language = "zh"
+
+
+class ResumeExemplarUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    role_category: str | None = Field(default=None, min_length=1, max_length=64)
+    style_notes: str | None = None
+    bullet_patterns: list[str] | None = None
+    section_tips: list[str] | None = None
+    enabled: bool | None = None
 
 
 class EducationItem(BaseModel):
@@ -79,10 +125,18 @@ class SkillGroup(BaseModel):
     skills: list[str]
 
 
+class SkillAlignmentItem(BaseModel):
+    skill: str
+    status: Literal["met", "under_sold", "mislabeled", "gap"]
+    note: str = ""
+
+
 class ResumeProject(BaseModel):
     title: str
     role_or_context: str = ""
     period: str = ""
+    summary: str = ""
+    tech_stack: list[str] = Field(default_factory=list)
     bullets: list[ResumeBullet] = Field(min_length=1)
 
 
@@ -96,8 +150,23 @@ class ResumeLLMProposal(BaseModel):
     sections: SkipJsonSchema[list[ResumeSection]] = Field(default_factory=list, exclude=True)
 
 
+class ResumeReviewProposal(BaseModel):
+    """A refinement can change the copy, never identity, score or verified skills."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    refined_summary: str = ""
+    refined_projects: list[ResumeProject] = Field(default_factory=list)
+    review_notes: list[str] = Field(default_factory=list)
+    alignment_updates: list[SkillAlignmentItem] = Field(default_factory=list)
+
+
 class StructuredResumePayload(BaseModel):
     lang: Language = "en"
+    template: ResumeTemplateName = "classic"
+    density: ResumeDensity = "standard"
+    review_notes: list[str] = Field(default_factory=list)
+    alignment_map: list[SkillAlignmentItem] = Field(default_factory=list)
     candidate_name: str = "Candidate"
     contact_line: str = ""
     location: str = ""
@@ -147,6 +216,10 @@ class ResumeGenerateRequest(BaseModel):
     candidate_name: str = Field(default="Candidate", max_length=120)
     contact_line: str = Field(default="", max_length=300)
     use_llm: bool = True
+    template: ResumeTemplateName = "classic"
+    density: ResumeDensity = "standard"
+    review_pass: bool = True
+    include_exemplars: bool = True
     llm_provider: CloudProviderName | None = None
     lang: Language = "en"
 

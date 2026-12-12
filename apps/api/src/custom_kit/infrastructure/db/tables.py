@@ -74,6 +74,20 @@ class CandidateProfileTable(TimestampMixin, Base):
     )
 
 
+class ResumeExemplarTable(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """User-imported writing patterns. The source resume is never stored."""
+
+    __tablename__ = "resume_exemplars"
+
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    role_category: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    source_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    style_notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    bullet_patterns: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    section_tips: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+
 class ResumeVersionTable(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """JD-tailored resume versions with traceable bullet-to-evidence mappings."""
 

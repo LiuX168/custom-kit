@@ -518,7 +518,9 @@ def test_ordered_escaped_single_column_exports(lang: Language, tmp_path: Path) -
     html = render_resume_html(payload)
     assert ("Backend：Python、FastAPI" if lang == "zh" else "Backend: Python, FastAPI") in markdown
     assert "break-inside: avoid" in html and "Microsoft YaHei" in html and "PingFang SC" in html
-    assert all(token not in html for token in ("<table", "display: grid", "display: flex"))
+    # V3 aligns dates and skill labels within rows, keeping the sections in one column.
+    assert "<table" not in html and "column-count:" not in html
+    assert html.count("<section>") == len(headings)
     for document in (markdown, html):
         order = [
             "Jamie Lee",
