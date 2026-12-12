@@ -19,6 +19,20 @@ class ResourceNotFoundError(CustomKitError):
     error_code = "RESOURCE_NOT_FOUND"
 
 
+class ResourceConflictError(CustomKitError):
+    """Raised when a write conflicts with an existing resource."""
+
+    status_code = 409
+    error_code = "RESOURCE_CONFLICT"
+
+
+class ValidationFailedError(CustomKitError):
+    """Raised when input fails application-level validation."""
+
+    status_code = 422
+    error_code = "VALIDATION_ERROR"
+
+
 class PrivacyViolationError(CustomKitError):
     """Raised when a payload violates the local privacy firewall policy."""
 
