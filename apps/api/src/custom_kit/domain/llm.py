@@ -2,7 +2,7 @@
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -17,11 +17,22 @@ class LLMTaskTier(StrEnum):
 CloudProviderName = Literal["deepseek", "openai", "openai_compatible", "mock"]
 
 
-class ChatMessage(BaseModel):
-    """Standard chat message payload."""
+class ToolCall(BaseModel):
+    """Structured tool invocation emitted by an LLM."""
 
-    role: Literal["system", "user", "assistant"]
-    content: str
+    id: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    arguments: str = "{}"
+
+
+class ChatMessage(BaseModel):
+    """Standard chat message payload with optional OpenAI-compatible tool call fields."""
+
+    role: Literal["system", "user", "assistant", "tool"]
+    content: str = ""
+    tool_calls: list[ToolCall] = Field(default_factory=list)
+    tool_call_id: str | None = None
+    name: str | None = None
 
 
 class LLMUsage(BaseModel):
@@ -38,6 +49,7 @@ class LLMRequest(BaseModel):
     tier: LLMTaskTier
     task_name: str = Field(min_length=1, description="Audit identifier, e.g. jd_parse")
     messages: list[ChatMessage] = Field(min_length=1)
+    tools: list[dict[str, Any]] | None = None
     temperature: float = Field(default=0.2, ge=0.0, le=2.0)
     max_tokens: int | None = Field(default=None, ge=1)
     sanitized_approved: bool = Field(
@@ -54,6 +66,7 @@ class LLMResponse(BaseModel):
     provider: str
     tier: LLMTaskTier
     usage: LLMUsage = Field(default_factory=LLMUsage)
+    tool_calls: list[ToolCall] = Field(default_factory=list)
 
 
 class LLMAuditLogRead(BaseModel):

@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 import httpx
 
 from custom_kit.core.exceptions import LLMProviderError
-from custom_kit.domain.llm import LLMRequest, LLMResponse, LLMUsage
+from custom_kit.domain.llm import ChatMessage, LLMRequest, LLMResponse, LLMUsage, ToolCall
 
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "host.docker.internal"}
 _REASONING_MODEL_PREFIXES = ("o1", "o3", "o4", "gpt-5")
@@ -23,6 +23,47 @@ def is_local_url(base_url: str) -> bool:
     parsed = urlparse(base_url)
     hostname = (parsed.hostname or "").lower()
     return hostname in _LOCAL_HOSTS
+
+
+def _serialize_message(message: ChatMessage) -> dict[str, Any]:
+    payload: dict[str, Any] = {"role": message.role, "content": message.content}
+    if message.role == "assistant" and message.tool_calls:
+        payload["tool_calls"] = [
+            {
+                "id": call.id,
+                "type": "function",
+                "function": {"name": call.name, "arguments": call.arguments},
+            }
+            for call in message.tool_calls
+        ]
+        if not message.content:
+            payload["content"] = None
+    if message.role == "tool":
+        if message.tool_call_id:
+            payload["tool_call_id"] = message.tool_call_id
+        if message.name:
+            payload["name"] = message.name
+    return payload
+
+
+def _parse_tool_calls(raw_calls: Any) -> list[ToolCall]:
+    if not isinstance(raw_calls, list):
+        return []
+    parsed: list[ToolCall] = []
+    for index, item in enumerate(raw_calls):
+        if not isinstance(item, dict):
+            continue
+        fn = item.get("function")
+        if not isinstance(fn, dict):
+            continue
+        name = str(fn.get("name") or "").strip()
+        if not name:
+            continue
+        raw_args = fn.get("arguments", "{}")
+        arguments = raw_args if isinstance(raw_args, str) else str(raw_args)
+        call_id = str(item.get("id") or f"call_{index + 1}")
+        parsed.append(ToolCall(id=call_id, name=name, arguments=arguments))
+    return parsed
 
 
 class OpenAICompatibleProvider:
@@ -70,8 +111,11 @@ class OpenAICompatibleProvider:
 
         body: dict[str, Any] = {
             "model": self._model,
-            "messages": [{"role": m.role, "content": m.content} for m in request.messages],
+            "messages": [_serialize_message(m) for m in request.messages],
         }
+        if request.tools:
+            body["tools"] = request.tools
+            body["tool_choice"] = "auto"
         if _uses_reasoning_params(self._model):
             if request.max_tokens is not None:
                 body["max_completion_tokens"] = request.max_tokens
@@ -91,7 +135,12 @@ class OpenAICompatibleProvider:
             raise LLMProviderError(f"LLM returned invalid JSON payload: {exc}") from exc
 
         try:
-            content = str(data["choices"][0]["message"]["content"])
+            message = data["choices"][0]["message"]
+            raw_content = message.get("content")
+            content = "" if raw_content is None else str(raw_content)
+            tool_calls = _parse_tool_calls(message.get("tool_calls"))
+            if not content and not tool_calls:
+                raise KeyError("content")
         except (KeyError, IndexError, TypeError) as exc:
             raise LLMProviderError(
                 "Unexpected LLM response schema: missing message content"
@@ -109,4 +158,5 @@ class OpenAICompatibleProvider:
             provider=self.provider_name,
             tier=request.tier,
             usage=usage,
+            tool_calls=tool_calls,
         )

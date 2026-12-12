@@ -106,3 +106,26 @@ class LLMAuditLogTable(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     prompt_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     completion_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     total_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class DiscoverySessionTable(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Persisted multi-repository interactive codebase discovery agent sessions."""
+
+    __tablename__ = "discovery_sessions"
+
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    repo_paths: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    author_filter: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    target_jd_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("job_descriptions.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    privacy_mode: Mapped[str] = mapped_column(String(32), nullable=False, default="cloud_direct")
+    llm_provider: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    auto_approve_commands: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="idle")
+    messages: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)
+    draft_cards: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)
+    pending_approval: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
