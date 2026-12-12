@@ -2,6 +2,8 @@
 
 # custom-kit
 
+**[使用手册](docs/user-guide.md)** · Web 工作台和 Chrome 扩展默认使用简体中文，点击「中文 / EN」即可切换语言。
+
 本地优先的工程师求职工作台。录入职位描述（JD），从 Git 贡献或文本整理项目证据，审核后即可对照岗位要求找出技能缺口、生成可溯源的简历并练习面试追问。
 
 ## 快速开始
@@ -18,29 +20,35 @@ docker compose up --build
 
 ### 本地开发
 
-需要 Python 3.12+、uv、Git、Node.js 22.13+ 和 npm。每个命令块从仓库根目录开始，在独立终端运行 API 和 Web。
+需要 Python 3.12+、uv、Git、Node.js 22.13+ 和 npm。打开两个终端，均从仓库根目录开始。以下命令适用于 Windows PowerShell 5.1+，逐行执行即可。macOS / Linux 将 `npm.cmd` 换成 `npm`。
 
-```sh
+终端一启动 API。
+
+```powershell
 cd apps/api
 uv sync --all-extras
 uv run alembic upgrade head
 uv run uvicorn custom_kit.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-```sh
+终端二启动 Web。
+
+```powershell
 cd apps/web
-npm ci
-npm run dev -- --host 127.0.0.1
+npm.cmd ci
+npm.cmd run dev -- --host 127.0.0.1
 ```
 
 两种方式均可访问 [工作台](http://127.0.0.1:5173) · [Swagger UI](http://127.0.0.1:8000/docs) · [健康检查](http://127.0.0.1:8000/api/v1/health) · [系统状态](http://127.0.0.1:8000/api/v1/system/status)
 
 ### Chrome JD Clipper
 
-```sh
+另开终端，从仓库根目录构建。macOS / Linux 同样使用 `npm`。
+
+```powershell
 cd apps/extension
-npm ci
-npm run build
+npm.cmd ci
+npm.cmd run build
 ```
 
 打开 `chrome://extensions/`，启用开发者模式，点击「加载已解压的扩展程序」并选择 `apps/extension/dist`。在职位页打开扩展，核对正文和来源网址后保存到本地 API。
@@ -70,14 +78,16 @@ uv run custom-kit tailor-resume --name "Backend" --no-llm --out-html resume.html
 
 ## 评测与质量检查
 
-仅运行离线评测（已安装 API 依赖）:
+从仓库根目录运行离线评测，无需模型密钥。
 
-```sh
-cd apps/api
+```powershell
+Push-Location apps/api
+uv sync --all-extras
 uv run python ../../evals/run_evals.py
+Pop-Location
 ```
 
-在仓库根目录使用 Make 安装依赖并运行后端检查、评测、Web 和扩展的类型检查、测试与构建。
+Windows PowerShell 完整检查见[使用手册第 6 节](docs/user-guide.md#6-离线-ai-评测与质量自检)。macOS / Linux / Git Bash 如已安装 Make，可在根目录执行 `make setup`、`make eval` 单独评测，或运行完整检查。
 
 ```sh
 make setup web-setup ext-setup
@@ -98,7 +108,7 @@ custom-kit/
 └── docker-compose.yml
 ```
 
-[Web](apps/web/README.md) · [JD Clipper](apps/extension/README.md) · [AI Evals](evals/README.md) · [模板](templates/README.md) · [架构](docs/architecture.md) · [ADR-0001](docs/adr/0001-local-first-modular-monolith.md) · [ADR-0002](docs/adr/0002-three-layer-privacy-firewall.md)
+[使用手册](docs/user-guide.md) · [Web](apps/web/README.md) · [JD Clipper](apps/extension/README.md) · [AI Evals](evals/README.md) · [模板](templates/README.md) · [架构](docs/architecture.md) · [ADR-0001](docs/adr/0001-local-first-modular-monolith.md) · [ADR-0002](docs/adr/0002-three-layer-privacy-firewall.md)
 
 ## 研发路线图
 
