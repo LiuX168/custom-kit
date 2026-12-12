@@ -44,6 +44,7 @@ describe('route and payload mapping', () => {
     await api.status()
     await api.auditLogs({ tier: 'local_sensitive', limit: 10, offset: 0 })
     await api.listRules(false)
+    await api.listJDs({ role_category: 'sdet', location: 'Remote' })
     await api.profile('C++ / QA')
     await api.listEvidence({ privacy_status: 'local_only', source_type: undefined })
     await api.metricPrompts('a/b')
@@ -54,7 +55,8 @@ describe('route and payload mapping', () => {
       ['/api/v1/system/status', 'GET'],
       ['/api/v1/system/audit-logs?tier=local_sensitive&limit=10&offset=0', 'GET'],
       ['/api/v1/privacy/rules?enabled_only=false', 'GET'],
-      ['/api/v1/jds/profile?role_category=C%2B%2B+%2F+QA', 'GET'],
+      ['/api/v1/jds?role_category=sdet&location=Remote&lang=zh', 'GET'],
+      ['/api/v1/jds/profile?role_category=C%2B%2B+%2F+QA&lang=zh', 'GET'],
       ['/api/v1/evidence?privacy_status=local_only', 'GET'],
       ['/api/v1/evidence/a%2Fb/metric-prompts?lang=zh', 'GET'],
       ['/api/v1/resumes?target_jd_id=j1', 'GET'],
@@ -66,6 +68,7 @@ describe('route and payload mapping', () => {
   it('uses JSON bodies for writes and distinct target fields on diagnosis and generation', async () => {
     vi.mocked(fetch).mockImplementation(async () => Response.json({}))
     await api.parseJD('j', { use_llm: false })
+    await api.batchParseJDs({ jd_ids: ['j'], only_unparsed: true })
     await api.scanGit({ repo_path: 'C:/app' })
     await api.createEvidence({ title: '项目', source_ref: 'local', raw_content: '记录' })
     await api.updateEvidence('e', { metrics: { latency: '80 ms' } })
@@ -82,6 +85,7 @@ describe('route and payload mapping', () => {
       return [url, init?.method, JSON.parse(String(init?.body))]
     })).toEqual([
       ['/api/v1/jds/j/parse', 'POST', { use_llm: false }],
+      ['/api/v1/jds/batch-parse', 'POST', { jd_ids: ['j'], only_unparsed: true, lang: 'zh' }],
       ['/api/v1/evidence/scan/git', 'POST', { lang: 'zh', repo_path: 'C:/app' }],
       ['/api/v1/evidence', 'POST', { lang: 'zh', title: '项目', source_ref: 'local', raw_content: '记录' }],
       ['/api/v1/evidence/e', 'PATCH', { metrics: { latency: '80 ms' } }],
@@ -110,7 +114,7 @@ describe('route and payload mapping', () => {
       const { api: configured } = await import('../api/client')
       vi.mocked(fetch).mockResolvedValueOnce(Response.json([]))
       await configured.listJDs()
-      expect(fetch).toHaveBeenCalledWith('https://api.example.test/api/v1/jds', expect.anything())
+      expect(fetch).toHaveBeenCalledWith('https://api.example.test/api/v1/jds?lang=zh', expect.anything())
       expect(configured.exportUrl('r/42', 'pdf')).toBe('https://api.example.test/api/v1/resumes/r%2F42/export?format=pdf')
     },
   )

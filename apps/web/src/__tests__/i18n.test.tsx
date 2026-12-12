@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 import App from '../App'
 import { api } from '../api/client'
-import { card, job, mockApi, preview, question, resume } from './fixtures'
+import { card, job, mockApi, preview, profile, question, resume } from './fixtures'
 
 const toggle = () => screen.getByRole('button', { name: '中文 / EN' })
 const preference = 'custom-kit-locale'
@@ -48,14 +48,18 @@ it('changes language without losing a JD draft and restores the preference after
   const first = render(<App />)
   await screen.findByText(job.title)
   fireEvent.change(screen.getByLabelText('职位名称'), { target: { value: '后端工程师' } })
+  fireEvent.change(screen.getByLabelText('城市'), { target: { value: '成都' } })
+  fireEvent.change(screen.getByLabelText('薪资'), { target: { value: '20-35K' } })
   expect(screen.getByRole('option', { name: '后端开发' }).getAttribute('value')).toBe('backend')
   expect(screen.getByDisplayValue('测试开发')).toBeTruthy()
-  expect(screen.getByText('技能权重矩阵')).toBeTruthy()
+  expect(screen.getByText('核心技能权重矩阵')).toBeTruthy()
   await user.click(toggle())
   expect(document.documentElement.lang).toBe('en')
   expect(document.title).toBe('JD Inbox · custom-kit')
   expect(localStorage.getItem(preference)).toBe('en')
   expect(screen.getByLabelText('Job title')).toBe(screen.getByDisplayValue('后端工程师'))
+  expect(screen.getByLabelText('City')).toBe(screen.getByDisplayValue('成都'))
+  expect(screen.getByLabelText('Salary range')).toBe(screen.getByDisplayValue('20-35K'))
   expect(window.location.hash).toBe('#jobs/add')
   first.unmount()
   render(<App />)
@@ -65,6 +69,43 @@ it('changes language without losing a JD draft and restores the preference after
   expect(localStorage.getItem(preference)).toBe('zh')
   expect(document.title).toBe('JD 收件箱 · custom-kit')
   expect(document.documentElement.lang).toBe('zh-CN')
+})
+
+it('analyzes all JDs locally in Chinese and reloads the capability labels on language changes', async () => {
+  const user = userEvent.setup()
+  const localized = (zh: boolean) => ({
+    ...profile, role_category: null, location_distribution: { 成都: 3 }, salary_samples: ['20-35K'],
+    capabilities: [{
+      key: 'qa_automation', label: zh ? '自动化测试与质量保障' : 'Test Automation & Quality Engineering',
+      count: 3, weight: 0.75, matched_skills: ['Playwright', 'pytest'],
+    }],
+  })
+  const calls = mockApi({
+    'GET /jds': () => [{ ...job, location: '成都', salary_range: '20-35K' }],
+    'GET /jds/profile': (_, params) => localized(params.get('lang') === 'zh'),
+    'POST /jds/batch-parse': body => ({
+      processed_count: 4, updated_jd_ids: ['j1', 'j2', 'j3', 'j4'], profile: localized(body.lang === 'zh'),
+    }),
+  })
+  window.history.replaceState(null, '', '/#jobs')
+  render(<App />)
+  await screen.findByText(job.title)
+  expect(screen.getByLabelText('城市筛选')).toBeTruthy()
+  expect(screen.getByRole('heading', { name: '核心能力维度' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: '城市分布' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: '薪资区间' })).toBeTruthy()
+  const meter = screen.getByRole('meter', { name: '自动化测试与质量保障' })
+  expect(meter.getAttribute('aria-valuenow')).toBe('75')
+  expect(meter.firstElementChild?.getAttribute('style')).toContain('75%')
+  expect(screen.getByText('Playwright')).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: '批量分析' }))
+  expect(await screen.findByText('已完成 4 份 JD 分析')).toBeTruthy()
+  expect(calls.find(c => c.route === 'POST /jds/batch-parse')?.body).toEqual({ use_llm: false, lang: 'zh' })
+  await user.click(toggle())
+  await screen.findByRole('meter', { name: 'Test Automation & Quality Engineering' })
+  expect(screen.getByText('Analyzed 4 JDs')).toBeTruthy()
+  expect(screen.queryByText('自动化测试与质量保障')).toBeNull()
+  expect(calls.filter(c => c.route === 'GET /jds/profile').map(c => c.params.get('lang'))).toEqual(['zh', 'en'])
 })
 
 it('switches a displayed connection failure in place without retrying the request', async () => {

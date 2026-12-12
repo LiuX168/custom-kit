@@ -251,10 +251,12 @@ async def generate_tailored_resume(
     stack = extract_jd_signals(
         "", [*diagnosis.matched_skills, *(name for card in ranked for name in skills[card.id])]
     ).skills
+    # Keep a targeted summary focused on JD matches as the evidence vocabulary grows.
+    highlights = (diagnosis.matched_skills or stack)[:4]
     summary = (
-        f"具备 {'、'.join(stack[:4])} 等项目实践经验。"
+        f"具备 {'、'.join(highlights)} 等项目实践经验。"
         if zh
-        else "Project experience with " + ", ".join(stack[:4]) + "."
+        else "Project experience with " + ", ".join(highlights) + "."
     )
     payload = StructuredResumePayload(
         lang=lang,

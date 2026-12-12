@@ -22,6 +22,7 @@ export const job: JDRead = {
 }
 
 export const profile: RoleProfileResponse = {
+  location: null, capabilities: [], location_distribution: {}, salary_samples: [],
   role_category: 'backend', total_jds: 4, top_skills: [
     { skill: 'Python', weight: 1, count: 4 }, { skill: 'Redis', weight: 0.75, count: 3 },
   ], tags_distribution: { API: 2 },

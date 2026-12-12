@@ -51,13 +51,17 @@ export interface JDCreate {
   title: string
   company?: string
   role_category?: string
+  location?: string | null
+  salary_range?: string | null
   source_type?: JDSourceType
   source_url?: string | null
   raw_content: string
   tags?: string[]
 }
 
-export interface JDRead extends RecordFields, Required<JDCreate> {
+type JDMetadata = Pick<JDCreate, 'location' | 'salary_range'>
+
+export interface JDRead extends RecordFields, JDMetadata, Required<Omit<JDCreate, keyof JDMetadata>> {
   parsed_skills: string[]
 }
 
@@ -85,11 +89,37 @@ export interface SkillWeight {
   weight: number
 }
 
+export interface CapabilityWeight {
+  key: string
+  label: string
+  count: number
+  weight: number
+  matched_skills: string[]
+}
+
 export interface RoleProfileResponse {
   role_category: string | null
+  location: string | null
   total_jds: number
   top_skills: SkillWeight[]
+  capabilities: CapabilityWeight[]
+  location_distribution: Record<string, number>
+  salary_samples: string[]
   tags_distribution: Record<string, number>
+}
+
+export interface JDBatchParseRequest extends Localized {
+  jd_ids?: string[] | null
+  role_category?: string | null
+  location?: string | null
+  only_unparsed?: boolean
+  use_llm?: boolean
+}
+
+export interface JDBatchParseResult {
+  processed_count: number
+  updated_jd_ids: string[]
+  profile: RoleProfileResponse
 }
 
 export interface PrivacyRuleCreate {

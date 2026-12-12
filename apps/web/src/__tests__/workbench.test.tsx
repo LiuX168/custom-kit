@@ -81,6 +81,87 @@ it('uses category-specific JD weights and refreshes saved skills on local parse'
   expect(calls.find(call => call.route === 'POST /jds/j1/parse')?.body).toEqual({ use_llm: false })
 })
 
+it('analyzes the current role and city, then refreshes cards and shows the returned profile', async () => {
+  const user = userEvent.setup()
+  const match = { ...job, location: '深圳', salary_range: '30-50K·15薪', parsed_skills: [] }
+  const analyzed = {
+    ...profile, location: '深圳', total_jds: 1, location_distribution: { 深圳: 1 },
+    salary_samples: ['30-50K·15薪'], top_skills: [{ skill: 'MCP', count: 1, weight: 1 }],
+    capabilities: [{
+      key: 'ai_agent', label: 'AI Agent & LLM Applications', count: 1, weight: 1, matched_skills: ['MCP'],
+    }],
+  }
+  let done = false
+  const calls = mockApi({
+    'GET /jds': () => [
+      done ? { ...match, parsed_skills: ['MCP'] } : match,
+      { ...job, id: 'j2', title: 'Other city', location: '成都' },
+      { ...job, id: 'j3', title: 'Other role', role_category: 'sdet', location: '深圳' },
+    ],
+    'POST /jds/batch-parse': () => {
+      done = true
+      return { processed_count: 1, updated_jd_ids: ['j1'], profile: analyzed }
+    },
+  })
+  window.history.replaceState(null, '', '/#jobs')
+  render(<App />)
+  await screen.findByText('Other role')
+  await user.selectOptions(screen.getByLabelText('Filter city'), '深圳')
+  expect(screen.queryByText('Other city')).toBeNull()
+  await user.selectOptions(screen.getByLabelText('Filter role category'), 'backend')
+  expect(screen.queryByText('Other role')).toBeNull()
+  const card = within(screen.getByRole('article'))
+  expect(card.getByText('深圳')).toBeTruthy()
+  expect(card.getByText('30-50K·15薪')).toBeTruthy()
+  expect(card.queryByText('MCP')).toBeNull()
+  const request = calls.filter(c => c.route === 'GET /jds/profile').at(-1)
+  expect(Object.fromEntries(request!.params)).toEqual({ role_category: 'backend', location: '深圳', lang: 'en' })
+  await user.click(screen.getByLabelText('Use LLM to parse redacted JDs'))
+  await user.click(screen.getByRole('button', { name: 'Batch analyze' }))
+  expect(await screen.findByText('Analyzed 1 JD')).toBeTruthy()
+  expect(calls.find(c => c.route === 'POST /jds/batch-parse')?.body).toEqual({
+    role_category: 'backend', location: '深圳', lang: 'en', use_llm: true,
+  })
+  expect(calls.filter(c => c.route === 'GET /jds')).toHaveLength(2)
+  expect(await card.findByText('MCP')).toBeTruthy()
+  const group = within(screen.getByRole('region', { name: 'Core engineering capabilities' }))
+  const meter = group.getByRole('meter', { name: 'AI Agent & LLM Applications' })
+  expect(meter.getAttribute('aria-valuenow')).toBe('100')
+  expect(meter.firstElementChild?.getAttribute('style')).toContain('100%')
+  expect(group.getByText('MCP')).toBeTruthy()
+  const matrix = within(screen.getByRole('region', { name: 'Core skill weight matrix' }))
+  expect(matrix.getByRole('meter', { name: 'MCP' })).toBeTruthy()
+  expect(matrix.queryByText(/深圳|30-50K|backend/)).toBeNull()
+  expect(screen.getByText('深圳 · 1')).toBeTruthy()
+  expect(within(screen.getByRole('region', { name: 'Salary ranges' })).getByText('30-50K·15薪')).toBeTruthy()
+  await user.selectOptions(screen.getByLabelText('Filter role category'), 'sdet')
+  await user.selectOptions(screen.getByLabelText('Filter city'), '成都')
+  expect(screen.queryByText('Analyzed 1 JD')).toBeNull()
+  expect(screen.getByText('No matching jobs')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Batch analyze' }).hasAttribute('disabled')).toBe(true)
+})
+
+it('keeps the existing profile and permits a retry if batch analysis fails', async () => {
+  const user = userEvent.setup()
+  let failed = false
+  mockApi({
+    'POST /jds/batch-parse': () => {
+      if (failed) return { processed_count: 1, updated_jd_ids: [job.id], profile }
+      failed = true
+      return new Response('', { status: 503 })
+    },
+  })
+  window.history.replaceState(null, '', '/#jobs')
+  render(<App />)
+  await screen.findByText(job.title)
+  await user.click(screen.getByRole('button', { name: 'Batch analyze' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('503')
+  expect(screen.getByRole('meter', { name: 'Redis' })).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Batch analyze' }))
+  expect(await screen.findByText('Analyzed 1 JD')).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
 it('adds tagged jobs, requires confirmation before deletion and handles 204', async () => {
   const user = userEvent.setup()
   const calls = mockApi({
@@ -93,9 +174,14 @@ it('adds tagged jobs, requires confirmation before deletion and handles 204', as
   await user.type(screen.getByLabelText('Job title'), 'Developer')
   await user.type(screen.getByLabelText('Job description'), 'Build software with Python')
   await user.type(screen.getByLabelText('Tags'), 'Python, API, Python')
+  await user.type(screen.getByLabelText('City'), '深圳')
+  await user.type(screen.getByLabelText('Salary range'), '20-40K')
   await user.click(screen.getByRole('button', { name: 'Save JD' }))
   await screen.findByText('Developer')
-  expect(calls.find(c => c.route === 'POST /jds')?.body).toMatchObject({ tags: ['Python', 'API'], role_category: 'sdet' })
+  expect(calls.find(c => c.route === 'POST /jds')?.body).toMatchObject({
+    tags: ['Python', 'API'], role_category: 'sdet', location: '深圳', salary_range: '20-40K',
+  })
+  expect(within(screen.getByRole('article')).getByText('20-40K')).toBeTruthy()
   await user.click(screen.getByRole('button', { name: 'Delete Developer' }))
   expect(calls.some(c => c.route.startsWith('DELETE'))).toBe(false)
   await user.click(screen.getByRole('button', { name: 'Confirm delete' }))

@@ -45,6 +45,8 @@ class JDCreate(BaseModel):
         max_length=64,
         description="Tech role track, e.g. sdet, backend, frontend, fullstack, ai_engineer",
     )
+    location: str | None = Field(default=None, max_length=100)
+    salary_range: str | None = Field(default=None, max_length=100)
     source_type: JDSourceType = JDSourceType.MANUAL_PASTE
     source_url: str | None = Field(default=None, max_length=1000)
     raw_content: str = Field(min_length=10, description="Full raw JD text")
@@ -60,6 +62,8 @@ class JDRead(BaseModel):
     title: str
     company: str
     role_category: str
+    location: str | None = Field(default=None, max_length=100)
+    salary_range: str | None = Field(default=None, max_length=100)
     source_type: JDSourceType
     source_url: str | None
     raw_content: str

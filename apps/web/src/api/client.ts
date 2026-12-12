@@ -3,8 +3,9 @@ import type {
   DiagnosisRequest, DiagnosisResult, EvidenceApprovalUpdate, EvidenceCreate,
   EvidenceRead, EvidenceScanResult, EvidenceSourceType, EvidenceUpdate, GitScanRequest,
   InterviewGenerateRequest, InterviewPracticeFeedback, InterviewPracticeRequest, InterviewQuestionRead,
-  InterviewQuestionUpdate, InterviewRetrospectiveRequest, InterviewRetrospectiveResult, JDCreate,
-  JDParseRequest, JDParseResult, JDRead, LLMAuditLogRead, Locale, MetricPrompt,
+  InterviewQuestionUpdate, InterviewRetrospectiveRequest, InterviewRetrospectiveResult,
+  JDBatchParseRequest, JDBatchParseResult, JDCreate, JDParseRequest, JDParseResult, JDRead,
+  LLMAuditLogRead, Locale, MetricPrompt,
   PrivacyApprovalStatus, PrivacyRuleCreate, PrivacyRuleRead, PrivacyRuleUpdate,
   RedactionPreviewRequest, RedactionPreviewResponse, ResumeExportFormat, ResumeGenerateRequest,
   ResumeUpdate, ResumeVersionRead, RoleProfileResponse, SystemStatus,
@@ -101,14 +102,17 @@ export const api = {
   auditLogs: (query?: Page & { task_name?: string; tier?: string }) =>
     json<LLMAuditLogRead[]>(url('/system/audit-logs', query)),
 
-  listJDs: (query?: Page & { role_category?: string }) => json<JDRead[]>(url('/jds', query)),
+  listJDs: (query?: Page & { role_category?: string; location?: string }) =>
+    json<JDRead[]>(url('/jds', { ...query, lang: readLocale() })),
   getJD: (key: string) => json<JDRead>(url(`/jds/${id(key)}`)),
   createJD: (body: JDCreate) => json<JDRead>(url('/jds'), 'POST', body),
   parseJD: (key: string, body: JDParseRequest) =>
     json<JDParseResult>(url(`/jds/${id(key)}/parse`), 'POST', body),
+  batchParseJDs: (body: JDBatchParseRequest) =>
+    json<JDBatchParseResult>(url('/jds/batch-parse'), 'POST', localized(body)),
   deleteJD: (key: string) => json<void>(url(`/jds/${id(key)}`), 'DELETE'),
-  profile: (role_category?: string) =>
-    json<RoleProfileResponse>(url('/jds/profile', { role_category })),
+  profile: (role_category?: string, location?: string, lang = readLocale()) =>
+    json<RoleProfileResponse>(url('/jds/profile', { role_category, location, lang })),
 
   listRules: (enabled_only?: boolean) =>
     json<PrivacyRuleRead[]>(url('/privacy/rules', { enabled_only })),

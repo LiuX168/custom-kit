@@ -18,6 +18,8 @@ class JobDescriptionTable(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     role_category: Mapped[str] = mapped_column(
         String(64), nullable=False, default="sdet", index=True
     )
+    location: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+    salary_range: Mapped[str | None] = mapped_column(String(100), nullable=True)
     source_type: Mapped[str] = mapped_column(String(32), nullable=False, default="manual_paste")
     source_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     raw_content: Mapped[str] = mapped_column(Text, nullable=False)

@@ -6,8 +6,14 @@ from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
 from custom_kit.core.config import Settings, get_settings
-from custom_kit.domain.jd import JDParseRequest, JDParseResult, RoleProfileResponse
-from custom_kit.domain.models import JDCreate, JDRead
+from custom_kit.domain.jd import (
+    JDBatchParseRequest,
+    JDBatchParseResult,
+    JDParseRequest,
+    JDParseResult,
+    RoleProfileResponse,
+)
+from custom_kit.domain.models import JDCreate, JDRead, Language
 from custom_kit.infrastructure.db.session import get_db
 from custom_kit.services.job_description import JobDescriptionService
 
@@ -32,20 +38,35 @@ def create_jd(
 def list_jds(
     service: Annotated[JobDescriptionService, Depends(get_jd_service)],
     role_category: str | None = Query(default=None),
+    location: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ) -> list[JDRead]:
     """List recently ingested job descriptions."""
-    return service.list_jds(role_category=role_category, limit=limit, offset=offset)
+    return service.list_jds(
+        role_category=role_category, location=location, limit=limit, offset=offset
+    )
 
 
 @router.get("/profile", response_model=RoleProfileResponse)
 def get_role_profile(
     service: Annotated[JobDescriptionService, Depends(get_jd_service)],
     role_category: str | None = Query(default=None),
+    location: str | None = Query(default=None),
+    lang: Language = "en",
 ) -> RoleProfileResponse:
-    """Aggregate skills and tags across all matching job descriptions."""
-    return service.get_role_profile(role_category=role_category)
+    """Aggregate skills, capabilities and hiring metadata for matching JDs."""
+    return service.get_role_profile(role_category=role_category, location=location, lang=lang)
+
+
+@router.post("/batch-parse", response_model=JDBatchParseResult)
+async def batch_parse_jds(
+    payload: JDBatchParseRequest,
+    service: Annotated[JobDescriptionService, Depends(get_jd_service)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> JDBatchParseResult:
+    """Parse the selected JDs and profile the selection, including skipped JDs."""
+    return await service.batch_parse_jds(payload, settings=settings)
 
 
 @router.post("/{jd_id}/parse", response_model=JDParseResult)
