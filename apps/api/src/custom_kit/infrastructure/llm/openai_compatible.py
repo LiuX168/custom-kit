@@ -18,7 +18,7 @@ from custom_kit.domain.llm import (
 )
 
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "host.docker.internal"}
-_REASONING_MODEL_PREFIXES = ("o1", "o3", "o4", "gpt-5")
+_REASONING_MODEL_PREFIXES = ("o1", "o3", "o4", "gpt-5", "gpt-6")
 _DEEPSEEK_THINKING_PREFIXES = ("deepseek-flash", "deepseek-v4-", "deepseek-reasoner")
 
 

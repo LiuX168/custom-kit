@@ -174,6 +174,7 @@ def test_uses_reasoning_params_detects_openai_reasoning_models() -> None:
     assert _uses_reasoning_params("gpt-4o-mini") is False
     assert _uses_reasoning_params("deepseek-chat") is False
     assert _uses_reasoning_params("gpt-5-mini") is True
+    assert _uses_reasoning_params("gpt-6.3-astra") is True
     assert _uses_reasoning_params("o4-mini") is True
     assert _uses_reasoning_params("openai/o3-mini") is True
 
