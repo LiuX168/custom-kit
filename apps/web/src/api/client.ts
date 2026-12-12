@@ -1,9 +1,10 @@
+import { messages, readLocale, type Messages } from '../i18n'
 import type {
   DiagnosisRequest, DiagnosisResult, EvidenceApprovalUpdate, EvidenceCreate,
   EvidenceRead, EvidenceScanResult, EvidenceSourceType, EvidenceUpdate, GitScanRequest,
   InterviewGenerateRequest, InterviewPracticeFeedback, InterviewPracticeRequest, InterviewQuestionRead,
   InterviewQuestionUpdate, InterviewRetrospectiveRequest, InterviewRetrospectiveResult, JDCreate,
-  JDParseRequest, JDParseResult, JDRead, LLMAuditLogRead, MetricPrompt,
+  JDParseRequest, JDParseResult, JDRead, LLMAuditLogRead, Locale, MetricPrompt,
   PrivacyApprovalStatus, PrivacyRuleCreate, PrivacyRuleRead, PrivacyRuleUpdate,
   RedactionPreviewRequest, RedactionPreviewResponse, ResumeExportFormat, ResumeGenerateRequest,
   ResumeUpdate, ResumeVersionRead, RoleProfileResponse, SystemStatus,
@@ -25,8 +26,8 @@ function url(path: string, query: Query = {}) {
 }
 
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number, readonly code?: string) {
-    super(message)
+  constructor(readonly describe: (t: Messages) => string, readonly status: number, readonly code?: string) {
+    super(describe(messages[readLocale()]))
     this.name = 'ApiError'
   }
 }
@@ -53,12 +54,14 @@ async function request(endpoint: string, method = 'GET', payload?: unknown) {
       }),
     })
   } catch {
-    throw new ApiError('Cannot reach the API. Check that custom-kit is running and retry.', 0)
+    throw new ApiError(t => t.errors.offline, 0)
   }
   if (!response.ok) {
     const data = await response.json().catch(() => null)
-    const message = errorDetail(data?.detail) || `The API request failed (HTTP ${response.status}).`
-    throw new ApiError(message, response.status, data?.error_code)
+    const detail = errorDetail(data?.detail)
+    const code = data?.error_code
+    throw new ApiError(t => detail ? t.errors.detail(detail, code) : t.errors.http(response.status),
+      response.status, code)
   }
   return response
 }
@@ -69,7 +72,7 @@ async function json<T>(path: string, method = 'GET', payload?: unknown): Promise
   try {
     return await response.json()
   } catch {
-    throw new ApiError('Expected JSON from custom-kit. Check the API address.', response.status)
+    throw new ApiError(t => t.errors.json, response.status)
   }
 }
 
@@ -86,6 +89,10 @@ export async function allPages<T>(load: (page: Page) => Promise<T[]>): Promise<T
 
 function exportUrl(resumeId: string, format: ResumeExportFormat) {
   return url(`/resumes/${id(resumeId)}/export`, { format })
+}
+
+function localized<T extends { lang?: Locale }>(body: T) {
+  return { ...body, lang: body.lang ?? readLocale() }
 }
 
 export const api = {
@@ -116,18 +123,19 @@ export const api = {
   listEvidence: (query?: Page & { source_type?: EvidenceSourceType; privacy_status?: PrivacyApprovalStatus }) =>
     json<EvidenceRead[]>(url('/evidence', query)),
   getEvidence: (key: string) => json<EvidenceRead>(url(`/evidence/${id(key)}`)),
-  scanGit: (body: GitScanRequest) => json<EvidenceScanResult>(url('/evidence/scan/git'), 'POST', body),
-  createEvidence: (body: EvidenceCreate) => json<EvidenceScanResult>(url('/evidence'), 'POST', body),
+  scanGit: (body: GitScanRequest) => json<EvidenceScanResult>(url('/evidence/scan/git'), 'POST', localized(body)),
+  createEvidence: (body: EvidenceCreate) => json<EvidenceScanResult>(url('/evidence'), 'POST', localized(body)),
   updateEvidence: (key: string, body: EvidenceUpdate) =>
     json<EvidenceRead>(url(`/evidence/${id(key)}`), 'PATCH', body),
   approveEvidence: (key: string, body: EvidenceApprovalUpdate) =>
     json<EvidenceRead>(url(`/evidence/${id(key)}/approval`), 'PATCH', body),
-  metricPrompts: (key: string) => json<MetricPrompt[]>(url(`/evidence/${id(key)}/metric-prompts`)),
+  metricPrompts: (key: string, lang = readLocale()) =>
+    json<MetricPrompt[]>(url(`/evidence/${id(key)}/metric-prompts`, { lang })),
   deleteEvidence: (key: string) => json<void>(url(`/evidence/${id(key)}`), 'DELETE'),
 
-  diagnose: (body: DiagnosisRequest) => json<DiagnosisResult>(url('/resumes/diagnose'), 'POST', body),
+  diagnose: (body: DiagnosisRequest) => json<DiagnosisResult>(url('/resumes/diagnose'), 'POST', localized(body)),
   generateResume: (body: ResumeGenerateRequest) =>
-    json<ResumeVersionRead>(url('/resumes/generate'), 'POST', body),
+    json<ResumeVersionRead>(url('/resumes/generate'), 'POST', localized(body)),
   listResumes: (query?: Page & { target_jd_id?: string }) =>
     json<ResumeVersionRead[]>(url('/resumes', query)),
   getResume: (key: string) => json<ResumeVersionRead>(url(`/resumes/${id(key)}`)),
@@ -139,14 +147,14 @@ export const api = {
     (await request(exportUrl(key, format))).blob(),
 
   generateQuestions: (body: InterviewGenerateRequest) =>
-    json<InterviewQuestionRead[]>(url('/interviews/generate'), 'POST', body),
+    json<InterviewQuestionRead[]>(url('/interviews/generate'), 'POST', localized(body)),
   listQuestions: (query?: Page & { resume_version_id?: string; category?: string }) =>
     json<InterviewQuestionRead[]>(url('/interviews', query)),
   getQuestion: (key: string) => json<InterviewQuestionRead>(url(`/interviews/${id(key)}`)),
   practiceQuestion: (key: string, body: InterviewPracticeRequest) =>
-    json<InterviewPracticeFeedback>(url(`/interviews/${id(key)}/practice`), 'POST', body),
+    json<InterviewPracticeFeedback>(url(`/interviews/${id(key)}/practice`), 'POST', localized(body)),
   saveRetrospective: (key: string, body: InterviewRetrospectiveRequest) =>
-    json<InterviewRetrospectiveResult>(url(`/interviews/${id(key)}/retrospective`), 'POST', body),
+    json<InterviewRetrospectiveResult>(url(`/interviews/${id(key)}/retrospective`), 'POST', localized(body)),
   updateQuestion: (key: string, body: InterviewQuestionUpdate) =>
     json<InterviewQuestionRead>(url(`/interviews/${id(key)}`), 'PATCH', body),
   deleteQuestion: (key: string) => json<void>(url(`/interviews/${id(key)}`), 'DELETE'),

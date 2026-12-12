@@ -6,7 +6,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from custom_kit.core.exceptions import PrivacyViolationError
-from custom_kit.domain.models import EvidenceSourceType, PrivacyApprovalStatus
+from custom_kit.domain.models import EvidenceSourceType, Language, PrivacyApprovalStatus
 from custom_kit.domain.privacy import RedactionPreviewResponse
 
 
@@ -18,6 +18,7 @@ class GitScanRequest(BaseModel):
     max_commits: int = Field(default=100, ge=1, le=500)
     title: str | None = Field(default=None, max_length=200)
     extra_aliases: dict[str, str] = Field(default_factory=dict)
+    lang: Language = "en"
 
 
 class EvidenceCreate(BaseModel):
@@ -30,6 +31,7 @@ class EvidenceCreate(BaseModel):
     tech_stack: list[str] = Field(default_factory=list)
     metrics: dict[str, str] = Field(default_factory=dict)
     extra_aliases: dict[str, str] = Field(default_factory=dict)
+    lang: Language = "en"
 
 
 class EvidenceUpdate(BaseModel):

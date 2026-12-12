@@ -3,16 +3,18 @@ import { Download, ExternalLink, Link2, MessagesSquare } from 'lucide-react'
 import { api } from '../api/client'
 import type { ResumeBullet, ResumeVersionRead } from '../api/types'
 import { useAction, useLoad } from '../hooks'
+import { useI18n } from '../i18n'
 import { ApprovalBadge, EvidenceFacts } from './EvidenceFacts'
 import { ErrorNotice, LoadState, Tags } from './ui'
 
 function EvidenceLink({ id }: { id: string }) {
+  const { t: { resume: copy } } = useI18n()
   const [open, setOpen] = useState(false)
   return (
     <div className={open ? 'w-full' : 'max-w-full'}>
-      <button aria-expanded={open} aria-label={'Evidence ' + id} title={id}
+      <button aria-expanded={open} aria-label={copy.evidence + ' ' + id} title={id}
         className="tag good gap-1.5 hover:bg-[#cfecdf]" onClick={() => setOpen(!open)}>
-        <Link2 size={14} />Evidence <code className="max-w-40 truncate">{id}</code>
+        <Link2 size={14} />{copy.evidence} <code className="max-w-40 truncate">{id}</code>
       </button>
       {open && <Provenance id={id} />}
     </div>
@@ -47,13 +49,14 @@ function hasSections(value: unknown): value is Section[] {
 }
 
 function ResumeBody({ resume }: { resume: ResumeVersionRead }) {
+  const { t: { resume: copy } } = useI18n()
   const [markdown, setMarkdown] = useState(false)
   const { candidate_name, target_title, contact_line, summary, skills, sections } = resume.structured_payload
   const structured = hasSections(sections)
   return (
     <>
-      {structured && <div className="segment" aria-label="Resume view">
-        <button aria-pressed={!markdown} onClick={() => setMarkdown(false)}>With sources</button>
+      {structured && <div className="segment" aria-label={copy.view}>
+        <button aria-pressed={!markdown} onClick={() => setMarkdown(false)}>{copy.sources}</button>
         <button aria-pressed={markdown} onClick={() => setMarkdown(true)}>Markdown</button>
       </div>}
       {markdown || !structured ?
@@ -87,6 +90,7 @@ function ResumeBody({ resume }: { resume: ResumeVersionRead }) {
 }
 
 function Exports({ resume }: { resume: ResumeVersionRead }) {
+  const { t: { resume: copy } } = useI18n()
   const download = useAction()
   function save(event: MouseEvent<HTMLAnchorElement>, format: 'markdown' | 'pdf') {
     event.preventDefault()
@@ -105,7 +109,7 @@ function Exports({ resume }: { resume: ResumeVersionRead }) {
     <div className="stack gap-3">
       <div className="actions">
         <a className="btn small" href={api.exportUrl(resume.id, 'html')} target="_blank" rel="noopener noreferrer">
-          <ExternalLink size={14} />HTML preview
+          <ExternalLink size={14} />{copy.html}
         </a>
         {(['markdown', 'pdf'] as const).map(format => (
           <a key={format} className="btn small" href={api.exportUrl(resume.id, format)}
@@ -114,7 +118,7 @@ function Exports({ resume }: { resume: ResumeVersionRead }) {
             <Download size={14} />{format === 'pdf' ? 'ATS PDF' : 'Markdown'}
           </a>
         ))}
-        {download.busy && <span role="status" className="help">Preparing file…</span>}
+        {download.busy && <span role="status" className="help">{copy.preparing}</span>}
       </div>
       <ErrorNotice error={download.error} />
     </div>
@@ -122,16 +126,17 @@ function Exports({ resume }: { resume: ResumeVersionRead }) {
 }
 
 export function ResumeViewer({ resume }: { resume: ResumeVersionRead }) {
+  const { t } = useI18n()
   return (
     <article className="panel stack gap-5">
       <div className="actions justify-between">
         <h2>{resume.name}</h2>
-        {resume.match_score !== null && <span className="badge good">{resume.match_score}% match</span>}
+        {resume.match_score !== null && <span className="badge good">{t.common.match(resume.match_score)}</span>}
       </div>
       <Exports resume={resume} />
       <ResumeBody resume={resume} />
       <a className="link self-start" href={'#interviews/' + encodeURIComponent(resume.id)}>
-        <MessagesSquare size={16} />Practice with this version
+        <MessagesSquare size={16} />{t.resume.practice}
       </a>
     </article>
   )

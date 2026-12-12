@@ -2,8 +2,11 @@
 
 from datetime import datetime
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+Language = Literal["zh", "en"]
 
 
 class JDSourceType(StrEnum):

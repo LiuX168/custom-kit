@@ -12,7 +12,7 @@ from custom_kit.domain.evidence import (
     GitScanRequest,
     MetricPrompt,
 )
-from custom_kit.domain.models import EvidenceSourceType, PrivacyApprovalStatus
+from custom_kit.domain.models import EvidenceSourceType, Language, PrivacyApprovalStatus
 from custom_kit.domain.privacy import RedactionPreviewResponse, RedactionRuleInput
 from custom_kit.infrastructure.db.tables import EvidenceItemTable
 from custom_kit.pipelines.git_scanner import scan_local_git_repo, suggest_metric_prompts
@@ -26,13 +26,13 @@ def _clean_metrics(metrics: dict[str, str]) -> dict[str, str]:
 
 
 def _scan_result(
-    record: EvidenceItemTable, redaction: RedactionPreviewResponse
+    record: EvidenceItemTable, redaction: RedactionPreviewResponse, lang: Language
 ) -> EvidenceScanResult:
     return EvidenceScanResult(
         evidence=EvidenceRead.model_validate(record),
         redaction=redaction,
         metric_prompts=suggest_metric_prompts(
-            record.tech_stack, record.metrics, record.sanitized_summary
+            record.tech_stack, record.metrics, record.sanitized_summary, lang=lang
         ),
     )
 
@@ -57,7 +57,10 @@ class EvidenceService:
 
     def scan_git_repo(self, payload: GitScanRequest) -> EvidenceScanResult:
         scan = scan_local_git_repo(
-            payload.repo_path, author_filter=payload.author_filter, max_commits=payload.max_commits
+            payload.repo_path,
+            author_filter=payload.author_filter,
+            max_commits=payload.max_commits,
+            lang=payload.lang,
         )
         rules = self._rules(payload.extra_aliases)
         redaction = redact_text(scan.raw_summary, rules)
@@ -74,7 +77,7 @@ class EvidenceService:
             tech_stack=scan.tech_stack,
             metrics={},
         )
-        return _scan_result(record, redaction)
+        return _scan_result(record, redaction, payload.lang)
 
     def create_evidence(self, payload: EvidenceCreate) -> EvidenceScanResult:
         if payload.source_type == EvidenceSourceType.GIT_REPO:
@@ -92,7 +95,7 @@ class EvidenceService:
             tech_stack=payload.tech_stack,
             metrics=_clean_metrics(payload.metrics),
         )
-        return _scan_result(record, redaction)
+        return _scan_result(record, redaction, payload.lang)
 
     def list_evidence(
         self,
@@ -146,6 +149,8 @@ class EvidenceService:
         record.privacy_status = payload.privacy_status.value
         return EvidenceRead.model_validate(self._repo.update(record))
 
-    def get_metric_prompts(self, evidence_id: str) -> list[MetricPrompt]:
+    def get_metric_prompts(self, evidence_id: str, lang: Language = "en") -> list[MetricPrompt]:
         record = self._get_record(evidence_id)
-        return suggest_metric_prompts(record.tech_stack, record.metrics, record.sanitized_summary)
+        return suggest_metric_prompts(
+            record.tech_stack, record.metrics, record.sanitized_summary, lang=lang
+        )

@@ -13,6 +13,7 @@ from typing import Any
 
 from custom_kit.core.exceptions import ValidationFailedError
 from custom_kit.domain.evidence import MetricPrompt
+from custom_kit.domain.models import Language
 
 _SKIP_DIRS = {
     ".git",
@@ -211,7 +212,11 @@ def _structure(root: Path) -> tuple[list[str], list[str]]:
 
 
 def scan_local_git_repo(
-    repo_path: str, *, author_filter: str | None = None, max_commits: int = 100
+    repo_path: str,
+    *,
+    author_filter: str | None = None,
+    max_commits: int = 100,
+    lang: Language = "en",
 ) -> GitScanOutput:
     """Summarize the checked-out repository without collecting source code."""
     path = Path(repo_path)
@@ -221,77 +226,123 @@ def scan_local_git_repo(
     stats = _history(root, author_filter, max_commits)
     modules, stack = _structure(root)
     stats["top_level_dirs"] = modules
-    activity = f"{stats['commit_count']} matching commits"
-    if stats["commit_count"]:
-        activity += f" from {stats['first_commit_date']} to {stats['last_commit_date']}"
-    lines = [
-        f"Repository: {root.name}",
-        f"Modules: {', '.join(modules[:12]) or '(root)'}",
-        f"Stack: {', '.join(stack) or 'undetected'}",
-        f"{activity}, {stats['files_touched']} file changes, "
-        f"+{stats['lines_added']} / -{stats['lines_deleted']} lines.",
-    ]
-    if stats["top_modules"]:
-        lines.append("Most changed: " + ", ".join(stats["top_modules"]))
+    if lang == "zh":
+        activity = f"共匹配 {stats['commit_count']} 次提交"
+        if stats["commit_count"]:
+            activity += f"（{stats['first_commit_date']} 至 {stats['last_commit_date']}）"
+        lines = [
+            f"仓库：{root.name}",
+            f"模块：{'、'.join(modules[:12]) or '根目录'}",
+            f"技术栈：{'、'.join(stack) or '未识别'}",
+            f"{activity}，文件变更 {stats['files_touched']} 次，"
+            f"新增 {stats['lines_added']} 行，删除 {stats['lines_deleted']} 行。",
+        ]
+        if stats["top_modules"]:
+            names = ["根目录" if n == "(root)" else n for n in stats["top_modules"]]
+            lines.append("变更最频繁的模块：" + "、".join(names))
+    else:
+        activity = f"{stats['commit_count']} matching commits"
+        if stats["commit_count"]:
+            activity += f" from {stats['first_commit_date']} to {stats['last_commit_date']}"
+        lines = [
+            f"Repository: {root.name}",
+            f"Modules: {', '.join(modules[:12]) or '(root)'}",
+            f"Stack: {', '.join(stack) or 'undetected'}",
+            f"{activity}, {stats['files_touched']} file changes, "
+            f"+{stats['lines_added']} / -{stats['lines_deleted']} lines.",
+        ]
+        if stats["top_modules"]:
+            lines.append("Most changed: " + ", ".join(stats["top_modules"]))
     if stats["recent_subjects"]:
-        lines.append("Recent commits:")
+        lines.append("近期提交：" if lang == "zh" else "Recent commits:")
         lines.extend(f"- {subject}" for subject in stats["recent_subjects"])
     return GitScanOutput(root.name, str(root), "\n".join(lines), stack, stats)
 
 
+_METRIC_PROMPTS: dict[Language, dict[str, tuple[str, str]]] = {
+    "en": {
+        "latency": (
+            "How did p95 request latency change at comparable load?",
+            "Tail latency captures the experience of slower requests.",
+        ),
+        "ci_duration": (
+            "How long did a typical CI run take before and after the change?",
+            "Shorter CI runs give developers faster feedback.",
+        ),
+        "test_coverage": (
+            "How did automated coverage of critical paths change?",
+            "A measured coverage change shows the reach of the tests.",
+        ),
+        "scale": (
+            "How many users, records or jobs did this support per day?",
+            "Volume gives the work a concrete scale.",
+        ),
+        "efficiency": (
+            "How much time or cost did the change save each month?",
+            "A before-and-after estimate connects the work to a recurring benefit.",
+        ),
+        "defect_escape_rate": (
+            "How many defects reached users per release before and after?",
+            "Escaped defects measure the effect on reliability.",
+        ),
+    },
+    "zh": {
+        "latency": (
+            "在相同负载下，优化前后的请求延迟 P95 分别是多少？",
+            "P95 能反映较慢请求的响应时间，避免平均值掩盖长尾问题。",
+        ),
+        "ci_duration": (
+            "改动前后，跑完一次典型的 CI 流水线分别需要多长时间？",
+            "对比流水线耗时，可以看出开发者能提前多久拿到反馈。",
+        ),
+        "test_coverage": (
+            "改动前后，关键业务流程的自动化测试覆盖率分别是多少？",
+            "对比覆盖率，可以看出有多少关键流程已纳入自动化测试。",
+        ),
+        "scale": (
+            "系统每天服务多少用户、处理多少条记录或执行多少个任务？",
+            "用实际业务量说明项目需要支撑的规模。",
+        ),
+        "efficiency": (
+            "这项改动每月能节省多少工时或成本？",
+            "对比改动前后的投入，可以量化持续节省的时间或费用。",
+        ),
+        "defect_escape_rate": (
+            "改进前后，每个版本有多少缺陷在上线后才被发现？占全部缺陷的比例是多少？",
+            "对比缺陷逃逸率，可以评估发布前的质量检查是否有效。",
+        ),
+    },
+}
+
+
 def suggest_metric_prompts(
-    tech_stack: Sequence[str], existing_metrics: Mapping[str, str], summary: str = ""
+    tech_stack: Sequence[str],
+    existing_metrics: Mapping[str, str],
+    summary: str = "",
+    lang: Language = "en",
 ) -> list[MetricPrompt]:
     """Prioritize missing measures relevant to the work described."""
     context = " ".join([*tech_stack, summary]).lower()
-    questions = []
+    keys = []
     if re.search(
-        r"\b(fastapi|apis?|services?|backend|server|express|django|flask|latency)\b", context
+        r"\b(fastapi|apis?|services?|backend|server|express|django|flask|latency)\b"
+        r"|接口|后端|服务|延迟|响应时间",
+        context,
+        re.ASCII,
     ):
-        questions.append(
-            (
-                "latency",
-                "How did p95 request latency change at comparable load?",
-                "Tail latency captures the experience of slower requests.",
-            )
-        )
-    if re.search(r"\bci\b|github actions|pipeline|deploy|docker|jenkins", context):
-        questions.append(
-            (
-                "ci_duration",
-                "How long did a typical CI run take before and after the change?",
-                "Shorter CI runs give developers faster feedback.",
-            )
-        )
-    if re.search(r"test|coverage|playwright|jest|quality|defect", context):
-        questions.append(
-            (
-                "test_coverage",
-                "How did automated coverage of critical paths change?",
-                "A measured coverage change shows the reach of the tests.",
-            )
-        )
-    questions.extend(
-        [
-            (
-                "scale",
-                "How many users, records or jobs did this support per day?",
-                "Volume gives the work a concrete scale.",
-            ),
-            (
-                "efficiency",
-                "How much time or cost did the change save each month?",
-                "A before-and-after estimate connects the work to a recurring benefit.",
-            ),
-            (
-                "defect_escape_rate",
-                "How many defects reached users per release before and after?",
-                "Escaped defects measure the effect on reliability.",
-            ),
-        ]
-    )
+        keys.append("latency")
+    if re.search(
+        r"\bci\b|github actions|pipeline|deploy|docker|jenkins|持续集成|流水线|部署",
+        context,
+        re.ASCII,
+    ):
+        keys.append("ci_duration")
+    if re.search(r"test|coverage|playwright|jest|quality|defect|测试|覆盖率|质量|缺陷", context):
+        keys.append("test_coverage")
+    keys.extend(["scale", "efficiency", "defect_escape_rate"])
+    prompts = _METRIC_PROMPTS[lang]
     return [
-        MetricPrompt(metric_key=key, question=question, rationale=rationale)
-        for key, question, rationale in questions
+        MetricPrompt(metric_key=key, question=prompts[key][0], rationale=prompts[key][1])
+        for key in keys
         if not existing_metrics.get(key, "").strip()
     ][:5]

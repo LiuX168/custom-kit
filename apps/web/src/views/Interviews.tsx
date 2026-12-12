@@ -6,21 +6,13 @@ import { ExtraFields, pairs } from '../components/EvidenceForm'
 import { InterviewPractice } from '../components/InterviewPractice'
 import { dateTime, Empty, ErrorNotice, Heading, LoadState, ModelOption, PanelTitle, textField } from '../components/ui'
 import { useAction, useLoad } from '../hooks'
-
-function categoryName(key: string) {
-  const names: Record<string, string> = {
-    project_deep_dive: 'Project deep dive',
-    architecture_tradeoff: 'Architecture trade-offs',
-    jd_gap: 'JD gaps',
-    reliability_testing: 'Reliability & testing',
-  }
-  return names[key] ?? key.replaceAll('_', ' ')
-}
+import { useI18n } from '../i18n'
 
 function Question({ item, onSave }: {
   item: InterviewQuestionRead
   onSave: (updated: InterviewQuestionRead) => void
 }) {
+  const { t: { interview, errors } } = useI18n()
   const [outline, setOutline] = useState(item.answer_outline)
   const [saved, setSaved] = useState<'outline' | 'retrospective' | 'pending'>()
   const [revision, setRevision] = useState(0)
@@ -41,9 +33,9 @@ function Question({ item, onSave }: {
     const fields = new FormData(event.currentTarget)
     action.run(async () => {
       const notes = textField(fields, 'notes')
-      if (!notes) throw new Error('Enter retrospective notes.')
+      if (!notes) throw new Error(errors.notes)
       const result = await api.saveRetrospective(item.id, {
-        notes, captured_metrics: pairs(fields), save_to_evidence: fields.has('save_to_evidence'),
+        notes, captured_metrics: pairs(fields, errors), save_to_evidence: fields.has('save_to_evidence'),
       })
       onSave(result.question)
       setOutline(result.question.answer_outline)
@@ -57,38 +49,37 @@ function Question({ item, onSave }: {
       <h3 className="text-base">{item.question}</h3>
       <InterviewPractice item={item} />
       <details>
-        <summary className="text-[.845rem] text-accent">Answer outline & retrospective notes</summary>
+        <summary className="text-[.845rem] text-accent">{interview.outline}</summary>
         <div className="stack gap-3">
-          <label className="field">Outline and notes
+          <label className="field">{interview.notes}
             <textarea rows={5} disabled={action.busy} value={outline}
               onChange={e => { setOutline(e.target.value); setSaved(undefined) }} />
           </label>
           <div className="actions justify-end">
-            {saved === 'outline' && <span role="status" className="badge good"><Check size={13} />Saved</span>}
+            {saved === 'outline' && <span role="status" className="badge good"><Check size={13} />{interview.saved}</span>}
             <button className="btn small" onClick={save} disabled={action.busy || !editing}>
-              Save notes
+              {interview.save}
             </button>
           </div>
           <form className="stack gap-3 border-t pt-4" autoComplete="off" onSubmit={append} onChange={() => setSaved(undefined)}>
             <fieldset key={revision} className="stack gap-3" disabled={action.busy}>
-              <label className="field">Retrospective notes
+              <label className="field">{interview.retrospective}
                 <textarea name="notes" rows={2} required maxLength={5000} spellCheck={false}
-                  placeholder="What did you learn or measure?" />
+                  placeholder={interview.notesHint} />
               </label>
               <ExtraFields />
               <label className="check">
                 <input type="checkbox" name="save_to_evidence" />
-                Save to Evidence Vault for review
+                {interview.toVault}
               </label>
             </fieldset>
-            <p className="help">{editing ? 'Save your outline edits before adding a retrospective.' :
-              'Redacted notes and metrics will be appended to the outline. New cards require approval.'}</p>
-            <button className="btn small primary self-start" disabled={editing || action.busy}>Save retrospective</button>
+            <p className="help">{editing ? interview.saveFirst : interview.reviewHint}</p>
+            <button className="btn small primary self-start" disabled={editing || action.busy}>{interview.saveReview}</button>
           </form>
           {(saved === 'retrospective' || saved === 'pending') && <div className="actions" role="status">
-            <span className="badge good"><Check size={13} />Retrospective saved</span>
+            <span className="badge good"><Check size={13} />{interview.reviewSaved}</span>
             {saved === 'pending' &&
-              <a className="link" href="#evidence/pending_review">Review pending card <ArrowRight size={14} /></a>}
+              <a className="link" href="#evidence/pending_review">{interview.reviewCard} <ArrowRight size={14} /></a>}
           </div>}
           <ErrorNotice error={action.error} />
         </div>
@@ -98,6 +89,7 @@ function Question({ item, onSave }: {
 }
 
 function Practice({ resume }: { resume: ResumeVersionRead }) {
+  const { t: { interview, common } } = useI18n()
   const questions = useLoad(() => allPages(page => api.listQuestions({ ...page, resume_version_id: resume.id })), resume.id)
   const [category, setCategory] = useState('')
   const [generated, setGenerated] = useState<number>()
@@ -128,41 +120,40 @@ function Practice({ resume }: { resume: ResumeVersionRead }) {
   return (
     <>
       <form onSubmit={generate} className="panel stack">
-        <PanelTitle title="Practice set" icon={MessagesSquare} />
+        <PanelTitle title={interview.set} icon={MessagesSquare} />
         <div className="flex flex-wrap items-end gap-4">
-          <label className="field max-w-full">Question count
+          <label className="field max-w-full">{interview.count}
             <input type="number" name="count" required min={1} max={15} defaultValue={5} />
           </label>
           <button className="btn primary" disabled={action.busy || questions.busy}>
-            {action.busy ? 'Generating…' : 'Generate questions'}
+            {action.busy ? common.generating : interview.generate}
           </button>
         </div>
-        <ModelOption>Share reviewed projects and linked evidence with the reasoning model</ModelOption>
+        <ModelOption>{interview.llm}</ModelOption>
         <ErrorNotice error={action.error} />
         {generated !== undefined && <p role="status" className="help">
-          {generated ? `Added ${generated} question${generated === 1 ? '' : 's'} to this version.` :
-            'No new questions. Check the linked evidence for this resume.'}
+          {generated ? interview.added(generated) : interview.noNew}
         </p>}
       </form>
       <div className="actions justify-between">
-        <h2>Question bank {questions.data && <span className="badge ml-1">{questions.data.length}</span>}</h2>
+        <h2>{interview.bank} {questions.data && <span className="badge ml-1">{questions.data.length}</span>}</h2>
         <label className="flex max-w-full items-center gap-3 text-[.83rem] font-medium">
-          <span className="shrink-0">Category</span>
+          <span className="shrink-0">{interview.category}</span>
           <select value={category} onChange={e => setCategory(e.target.value)}>
-            <option value="">All categories</option>
-            {[...groups.keys()].map(key => <option key={key} value={key}>{categoryName(key)}</option>)}
+            <option value="">{common.allCategories}</option>
+            {[...groups.keys()].map(key => <option key={key} value={key}>{interview.categoryName(key)}</option>)}
           </select>
         </label>
       </div>
       <LoadState resource={questions} />
       {questions.data?.length === 0 && <section className="panel">
-        <Empty icon={MessageCircleQuestion} title="No questions for this version">
-          Generate a practice set to work through your projects and skill gaps.
+        <Empty icon={MessageCircleQuestion} title={interview.empty}>
+          {interview.emptyHint}
         </Empty>
       </section>}
       {[...groups].map(([key, items]) =>
         <section className="space-y-3" key={key} hidden={Boolean(category && category !== key)}>
-          <h2 className="text-sm text-muted">{categoryName(key)} · {items.length}</h2>
+          <h2 className="text-sm text-muted">{interview.categoryName(key)} · {items.length}</h2>
           {items.map(item =>
             <Question key={item.id} item={item} onSave={saved => questions.update(
               list => list.map(row => row.id === saved.id ? saved : row),
@@ -173,23 +164,24 @@ function Practice({ resume }: { resume: ResumeVersionRead }) {
 }
 
 export function Interviews({ initialResume }: { initialResume?: string }) {
+  const { locale, t: { nav, interview } } = useI18n()
   const versions = useLoad(() => allPages(api.listResumes))
   const [selected, setSelected] = useState(initialResume)
   const current = versions.data?.find(item => encodeURIComponent(item.id) === selected) ?? versions.data?.[0]
   return (
     <>
-      <Heading title="Interview Studio" description="Practice project questions and explore progressively deeper follow-ups." />
+      <Heading title={nav.interviews} description={interview.description} />
       <LoadState resource={versions} />
       {versions.data?.length === 0 && <section className="panel">
-        <Empty icon={MessagesSquare} title="Start with a saved resume">
-          <a href="#resumes" className="link">Create a resume in Resume Studio <ArrowRight size={15} /></a>
+        <Empty icon={MessagesSquare} title={interview.start}>
+          <a href="#resumes" className="link">{interview.create} <ArrowRight size={15} /></a>
         </Empty>
       </section>}
       {current && <>
-        <label className="field max-w-2xl">Resume version
+        <label className="field max-w-2xl">{interview.version}
           <select value={encodeURIComponent(current.id)} onChange={e => setSelected(e.target.value)}>
             {versions.data?.map(item =>
-              <option key={item.id} value={encodeURIComponent(item.id)}>{item.name} · {dateTime(item.created_at)}</option>)}
+              <option key={item.id} value={encodeURIComponent(item.id)}>{item.name} · {dateTime(item.created_at, locale)}</option>)}
           </select>
         </label>
         <Practice key={current.id} resume={current} />

@@ -67,6 +67,7 @@ class InterviewService:
             count=payload.count,
             router=router,
             use_llm=payload.use_llm,
+            lang=payload.lang,
         )
         rows = self._repo.create_many(resume.id, items)
         return [InterviewQuestionRead.model_validate(row) for row in rows]
@@ -103,6 +104,7 @@ class InterviewService:
             linked_evidence=[EvidenceRead.model_validate(row) for row in cards],
             privacy_rules=self._rules(),
             router=router if payload.use_llm else None,
+            lang=payload.lang,
         )
 
     def save_retrospective(
@@ -124,13 +126,15 @@ class InterviewService:
                 metrics[label] = "[REDACTED_SECRET]"
             else:
                 metrics[label] = redact_text(value, rules).redacted_text
-        block = "\n".join(["Retrospective", notes, *(f"{k}: {v}" for k, v in metrics.items())])
+        heading = "面试复盘" if payload.lang == "zh" else "Retrospective"
+        block = "\n".join([heading, notes, *(f"{k}: {v}" for k, v in metrics.items())])
         outline = f"{record.answer_outline}\n\n{block}" if record.answer_outline else block
         card = None
         if payload.save_to_evidence:
             question = redact_text(record.question, rules).redacted_text
+            prefix = "面试复盘 · " if payload.lang == "zh" else "Interview retrospective - "
             card = EvidenceItemTable(
-                title=f"Interview retrospective - {question}"[:200],
+                title=(prefix + question)[:200],
                 source_type=EvidenceSourceType.METRIC_INTERVIEW.value,
                 source_ref=f"interview:{record.id}",
                 sanitized_summary=notes,

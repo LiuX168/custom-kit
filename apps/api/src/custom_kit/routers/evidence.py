@@ -14,7 +14,7 @@ from custom_kit.domain.evidence import (
     GitScanRequest,
     MetricPrompt,
 )
-from custom_kit.domain.models import EvidenceSourceType, PrivacyApprovalStatus
+from custom_kit.domain.models import EvidenceSourceType, Language, PrivacyApprovalStatus
 from custom_kit.infrastructure.db.session import get_db
 from custom_kit.services.evidence import EvidenceService
 
@@ -91,9 +91,10 @@ def update_approval(
 def get_metric_prompts(
     evidence_id: str,
     service: Annotated[EvidenceService, Depends(get_evidence_service)],
+    lang: Language = "en",
 ) -> list[MetricPrompt]:
     """Suggest follow-up questions for missing metrics."""
-    return service.get_metric_prompts(evidence_id)
+    return service.get_metric_prompts(evidence_id, lang=lang)
 
 
 @router.delete("/{evidence_id}", status_code=status.HTTP_204_NO_CONTENT)

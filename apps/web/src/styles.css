@@ -8,7 +8,7 @@
 }
 
 @theme {
-  --font-sans: Inter, "Segoe UI", system-ui, sans-serif;
+  --font-sans: Inter, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
   --color-ink: #182530;
   --color-body: #364754;
   --color-muted: #5c6d7d;
@@ -31,6 +31,7 @@
   h1 { @apply text-[1.7rem] leading-tight tracking-[-.04em] sm:text-[1.95rem]; }
   h2 { @apply text-[1.03rem] leading-snug tracking-[-.025em]; }
   h3 { @apply text-[.935rem] leading-snug tracking-[-.015em]; }
+  :lang(zh) :is(h1, h2, h3) { letter-spacing: normal; }
   strong { @apply font-semibold text-ink; }
   svg { flex-shrink: 0; stroke-width: 1.8; }
   a, button, select, summary { cursor: pointer; }

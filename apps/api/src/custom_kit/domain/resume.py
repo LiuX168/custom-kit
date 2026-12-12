@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from custom_kit.domain.models import ResumeBullet
+from custom_kit.domain.models import Language, ResumeBullet
 
 ResumeExportFormat = Literal["html", "pdf", "markdown"]
 
@@ -14,6 +14,7 @@ class DiagnosisRequest(BaseModel):
     jd_id: str | None = None
     role_category: str | None = None
     evidence_ids: list[str] | None = None
+    lang: Language = "en"
 
 
 class DiagnosisResult(BaseModel):
@@ -32,6 +33,7 @@ class ResumeSection(BaseModel):
 
 
 class StructuredResumePayload(BaseModel):
+    lang: Language = "en"
     candidate_name: str = "Candidate"
     contact_line: str = ""
     target_title: str
@@ -62,6 +64,7 @@ class ResumeGenerateRequest(BaseModel):
     candidate_name: str = Field(default="Candidate", max_length=120)
     contact_line: str = Field(default="", max_length=300)
     use_llm: bool = True
+    lang: Language = "en"
 
 
 class ResumeUpdate(BaseModel):

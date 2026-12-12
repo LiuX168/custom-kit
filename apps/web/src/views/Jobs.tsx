@@ -6,9 +6,12 @@ import {
   Close, dateTime, DeleteButton, Empty, ErrorNotice, Heading, LoadState, PanelTitle, splitList, Tags, textField,
 } from '../components/ui'
 import { useAction, useLoad } from '../hooks'
+import { useI18n } from '../i18n'
 
 function AddJob({ categories, onSave }: { categories: string[]; onSave: (jd: JDRead) => void }) {
+  const { t: { common, jobs: copy } } = useI18n()
   const action = useAction()
+  const roles = [...new Set([...categories, 'sdet', 'backend', 'frontend', 'fullstack', 'ai_engineer'])]
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
@@ -16,7 +19,7 @@ function AddJob({ categories, onSave }: { categories: string[]; onSave: (jd: JDR
       const jd = await api.createJD({
         title: textField(fields, 'title'),
         company: textField(fields, 'company') || undefined,
-        role_category: textField(fields, 'role_category') || undefined,
+        role_category: common.roleKey(textField(fields, 'role_category'), roles) || undefined,
         raw_content: textField(fields, 'raw_content'),
         source_type: 'manual_paste',
         tags: splitList(textField(fields, 'tags')),
@@ -28,48 +31,47 @@ function AddJob({ categories, onSave }: { categories: string[]; onSave: (jd: JDR
 
   return (
     <form className="panel stack" onSubmit={submit} autoComplete="off">
-      <PanelTitle title="Add a job description">
+      <PanelTitle title={copy.add}>
         <Close onClick={() => { window.location.hash = 'jobs' }} />
       </PanelTitle>
       <div className="field-row">
-        <label className="field">Job title
-          <input name="title" required maxLength={200} placeholder="Backend Engineer" />
+        <label className="field">{copy.title}
+          <input name="title" required maxLength={200} placeholder={copy.titleHint} />
         </label>
-        <label className="field">Company
-          <input name="company" maxLength={200} placeholder="Hiring company" />
+        <label className="field">{copy.company}
+          <input name="company" maxLength={200} placeholder={copy.companyHint} />
         </label>
-        <label className="field">Role category
-          <input name="role_category" list="roles" required maxLength={64} defaultValue="sdet" />
+        <label className="field">{common.roleCategory}
+          <input name="role_category" list="roles" required maxLength={64} defaultValue={common.role('sdet', roles)} />
           <datalist id="roles">
-            {[...new Set([...categories, 'sdet', 'backend', 'frontend', 'fullstack', 'ai_engineer'])].map(
-              value => <option key={value} value={value} />,
-            )}
+            {roles.map(role => <option key={role} value={common.role(role, roles)} label={role} />)}
           </datalist>
         </label>
-        <label className="field">Tags
-          <input name="tags" placeholder="Python, testing, CI/CD" />
+        <label className="field">{copy.tags}
+          <input name="tags" placeholder={copy.tagHint} />
         </label>
       </div>
-      <label className="field">Job description
+      <label className="field">{common.jobDescription}
         <textarea name="raw_content" required minLength={10} rows={6} spellCheck={false}
-          placeholder="Paste the job description, responsibilities and requirements…" />
+          placeholder={copy.paste} />
       </label>
       <ErrorNotice error={action.error} />
-      <button className="btn primary self-end" disabled={action.busy}>{action.busy ? 'Saving…' : 'Save JD'}</button>
+      <button className="btn primary self-end" disabled={action.busy}>{action.busy ? common.saving : copy.save}</button>
     </form>
   )
 }
 
 function Matrix({ profile }: { profile: RoleProfileResponse }) {
+  const { t: { jobs: copy } } = useI18n()
   if (!profile.top_skills.length) return (
-    <Empty icon={BarChart3} title="No skills to compare">
-      Add job descriptions with skill requirements or tags to see their frequency.
+    <Empty icon={BarChart3} title={copy.noSkills}>
+      {copy.matrixHint}
     </Empty>
   )
   return (
     <div className="stack">
       <p className="help">
-        Share of {profile.total_jds} {profile.role_category || 'saved'} job description{profile.total_jds !== 1 && 's'} mentioning each skill.
+        {copy.frequency(profile.total_jds, profile.role_category)}
       </p>
       {profile.top_skills.map(({ skill, count, weight }) => {
         const percent = Math.round(weight * 1000) / 10
@@ -91,7 +93,7 @@ function Matrix({ profile }: { profile: RoleProfileResponse }) {
       })}
       {Object.keys(profile.tags_distribution).length > 0 &&
         <div className="space-y-2.5 border-t pt-4">
-          <h3>Tags</h3>
+          <h3>{copy.tags}</h3>
           <Tags items={Object.entries(profile.tags_distribution).map(([name, n]) => `${name} · ${n}`)} />
         </div>}
     </div>
@@ -104,6 +106,8 @@ function JobCard({ job, useLLM, onChange, onDelete }: {
   onChange: (job: JDRead) => void
   onDelete: () => void
 }) {
+  const { locale, t: { common, jobs: copy } } = useI18n()
+  const separator = locale === 'zh' ? '、' : ', '
   const [result, setResult] = useState<JDParseResult>()
   const action = useAction()
   function parse() {
@@ -118,32 +122,32 @@ function JobCard({ job, useLLM, onChange, onDelete }: {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3>{job.title}</h3>
-          <p className="help mt-1">{job.company} · {dateTime(job.created_at)}</p>
+          <p className="help mt-1">{common.company(job.company)} · {dateTime(job.created_at, locale)}</p>
         </div>
-        <span className="badge">{job.role_category}</span>
+        <span className="badge">{common.role(job.role_category)}</span>
       </div>
       <Tags items={job.parsed_skills} tone="good" />
       {!job.parsed_skills.length && <Tags items={job.tags} />}
       {result && <div className="stack gap-2 rounded-lg bg-surface p-3.5 text-[.83rem]">
-        <span className="eyebrow">{result.used_llm ? 'LLM analysis' : 'Local analysis'}</span>
+        <span className="eyebrow">{result.used_llm ? copy.modelAnalysis : copy.localAnalysis}</span>
         {result.parsed.summary && <p>{result.parsed.summary}</p>}
-        {!result.parsed.skills.length && <p>No recognized skills in this description.</p>}
-        {result.parsed.must_have_skills.length > 0 && <p><strong>Required</strong> · {result.parsed.must_have_skills.join(', ')}</p>}
-        {result.parsed.nice_to_have_skills.length > 0 && <p><strong>Preferred</strong> · {result.parsed.nice_to_have_skills.join(', ')}</p>}
+        {!result.parsed.skills.length && <p>{copy.unrecognized}</p>}
+        {result.parsed.must_have_skills.length > 0 && <p><strong>{copy.required}</strong> · {result.parsed.must_have_skills.join(separator)}</p>}
+        {result.parsed.nice_to_have_skills.length > 0 && <p><strong>{copy.preferred}</strong> · {result.parsed.nice_to_have_skills.join(separator)}</p>}
         {result.parsed.responsibilities.length > 0 &&
-          <details><summary>Responsibilities</summary>
+          <details><summary>{copy.responsibilities}</summary>
             <ul className="list-disc space-y-1 pl-5">
               {result.parsed.responsibilities.map((item, i) => <li key={i}>{item}</li>)}
             </ul>
           </details>}
       </div>}
       <details className="text-[.83rem] text-muted">
-        <summary>Original description</summary>
+        <summary>{copy.original}</summary>
         <p className="summary max-h-64 overflow-auto">{job.raw_content}</p>
       </details>
       <ErrorNotice error={action.error} />
       <div className="actions justify-between">
-        <button className="btn small" disabled={action.busy} onClick={parse}><ScanText size={15} />Parse JD</button>
+        <button className="btn small" disabled={action.busy} onClick={parse}><ScanText size={15} />{copy.parse}</button>
         <DeleteButton name={job.title} disabled={action.busy}
           onDelete={() => action.run(async () => { await api.deleteJD(job.id); onDelete() })} />
       </div>
@@ -152,6 +156,7 @@ function JobCard({ job, useLLM, onChange, onDelete }: {
 }
 
 export function Jobs({ showForm }: { showForm: boolean }) {
+  const { t: { nav, common, jobs: copy } } = useI18n()
   const matrix = useRef<HTMLElement>(null)
   const [category, setCategory] = useState('')
   const [useLLM, setUseLLM] = useState(false)
@@ -175,37 +180,37 @@ export function Jobs({ showForm }: { showForm: boolean }) {
 
   return (
     <>
-      <Heading title="JD Inbox" description="Collect job descriptions and compare the skills employers request.">
-        {!showForm && <a className="btn primary" href="#jobs/add"><Plus size={17} />Add JD</a>}
+      <Heading title={nav.jobs} description={copy.description}>
+        {!showForm && <a className="btn primary" href="#jobs/add"><Plus size={17} />{common.addJD}</a>}
       </Heading>
       {showForm && <AddJob categories={categories} onSave={add} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <label className="flex max-w-full items-center gap-3 font-medium">
-          <span className="shrink-0">Role category</span>
-          <select aria-label="Filter role category" value={category} onChange={e => setCategory(e.target.value)}>
-            <option value="">All categories</option>
-            {categories.map(role => <option key={role}>{role}</option>)}
+          <span className="shrink-0">{common.roleCategory}</span>
+          <select aria-label={copy.filter} value={category} onChange={e => setCategory(e.target.value)}>
+            <option value="">{common.allCategories}</option>
+            {categories.map(role => <option key={role} value={role}>{common.role(role, categories)}</option>)}
           </select>
         </label>
         <label className="check">
           <input type="checkbox" checked={useLLM} onChange={e => setUseLLM(e.target.checked)} />
-          Use LLM to parse redacted JDs
+          {copy.llm}
         </label>
       </div>
       <div className="grid items-start gap-5 min-[1120px]:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <section className="panel stack gap-5">
-          <PanelTitle title="Saved jobs" icon={BriefcaseBusiness}>
+          <PanelTitle title={copy.saved} icon={BriefcaseBusiness}>
             <div className="actions">
               {visible && <span className="badge">{visible.length}</span>}
               <button className="link min-[1120px]:hidden" onClick={() => {
                 matrix.current?.focus({ preventScroll: true })
                 matrix.current?.scrollIntoView?.({ block: 'start' })
-              }}>View skill matrix</button>
+              }}>{copy.viewMatrix}</button>
             </div>
           </PanelTitle>
           <LoadState resource={jobs} />
-          {visible?.length === 0 && <Empty icon={BriefcaseBusiness} title="No jobs here yet">
-            Save a JD to start comparing roles. You can parse it locally or opt into an LLM.
+          {visible?.length === 0 && <Empty icon={BriefcaseBusiness} title={copy.empty}>
+            {copy.emptyHint}
           </Empty>}
           {visible?.map(job => <JobCard key={job.id} job={job} useLLM={useLLM}
             onChange={next => {
@@ -214,7 +219,7 @@ export function Jobs({ showForm }: { showForm: boolean }) {
             }} onDelete={() => remove(job)} />)}
         </section>
         <section ref={matrix} tabIndex={-1} className="panel stack scroll-mt-20 lg:scroll-mt-5">
-          <PanelTitle title="Skill weight matrix" icon={BarChart3} />
+          <PanelTitle title={copy.matrix} icon={BarChart3} />
           <LoadState resource={profile} />
           {profile.data && <Matrix profile={profile.data} />}
         </section>

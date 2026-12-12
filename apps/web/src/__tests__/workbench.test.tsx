@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import App from '../App'
 import { job, mockApi, preview, profile, status } from './fixtures'
+
+beforeEach(() => localStorage.setItem('custom-kit-locale', 'en'))
 
 it('shows live posture, workspace totals and audit metadata and navigates all six views', async () => {
   const user = userEvent.setup()

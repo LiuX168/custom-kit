@@ -1,8 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, it } from 'vitest'
+import { beforeEach, expect, it } from 'vitest'
 import App from '../App'
 import { card, job, mockApi, question, resume } from './fixtures'
+
+beforeEach(() => localStorage.setItem('custom-kit-locale', 'en'))
 
 it('reveals the linked evidence on demand and exposes all three export formats', async () => {
   const user = userEvent.setup()
@@ -58,7 +60,7 @@ it('diagnoses one JD, reports skipped evidence, and generates a role-based versi
   expect(screen.getByText('Confirm metrics.')).toBeTruthy()
   expect(screen.getByText('SQL')).toBeTruthy()
   expect(screen.getByText('Redis')).toBeTruthy()
-  expect(calls.find(c => c.route === 'POST /resumes/diagnose')?.body).toEqual({ jd_id: 'j1' })
+  expect(calls.find(c => c.route === 'POST /resumes/diagnose')?.body).toEqual({ lang: 'en', jd_id: 'j1' })
   await user.click(screen.getByRole('button', { name: 'Role category' }))
   expect(screen.queryByText('50% match')).toBeNull()
   await user.type(screen.getByLabelText('Role category'), 'backend')
@@ -68,7 +70,7 @@ it('diagnoses one JD, reports skipped evidence, and generates a role-based versi
   await user.click(screen.getByRole('button', { name: 'Generate resume' }))
   await screen.findByRole('heading', { name: 'Backend v2' })
   expect(calls.find(c => c.route === 'POST /resumes/generate')?.body).toEqual({
-    name: 'Backend v2', candidate_name: 'Casey', contact_line: 'Remote', role_category: 'backend', use_llm: false,
+    lang: 'en', name: 'Backend v2', candidate_name: 'Casey', contact_line: 'Remote', role_category: 'backend', use_llm: false,
   })
   await user.click(screen.getByRole('button', { name: /Platform v1/ }))
   expect(screen.getByRole('heading', { name: 'Platform v1' })).toBeTruthy()
@@ -93,7 +95,7 @@ it('generates and filters questions by resume, reveals one follow-up at a time a
   await user.click(screen.getByRole('button', { name: 'Generate questions' }))
   await screen.findByText(question.question)
   expect(calls.find(c => c.route === 'POST /interviews/generate')?.body).toEqual({
-    resume_version_id: 'r2', use_llm: true, count: 5,
+    lang: 'en', resume_version_id: 'r2', use_llm: true, count: 5,
   })
   await user.selectOptions(screen.getByLabelText(/Category/), 'project_deep_dive')
   expect(screen.queryByRole('heading', { name: 'How would you test it?' })).toBeNull()
@@ -139,7 +141,7 @@ it('scores each turn, shows STAR feedback and restarts after the last follow-up'
     await user.click(evaluate())
     expect(calls.at(-1)?.route).toBe(route)
     expect(calls.at(-1)?.body).toEqual({
-      answer: `My answer ${step}`, follow_up_index: step, use_llm: step > 0,
+      lang: 'en', answer: `My answer ${step}`, follow_up_index: step, use_llm: step > 0,
     })
     if (step < question.follow_up_chain.length) {
       expect(await screen.findByText(question.follow_up_chain[step])).toBeTruthy()
@@ -171,7 +173,7 @@ it('retains the draft and current prompt when evaluation fails', async () => {
   await user.type(screen.getByLabelText('Your answer'), 'Short deadline')
   await user.click(screen.getByRole('button', { name: 'Evaluate answer' }))
   expect((await screen.findByRole('alert')).textContent).toContain('Please retry.')
-  expect(calls.at(-1)?.body).toEqual({ answer: 'Short deadline', follow_up_index: 1, use_llm: false })
+  expect(calls.at(-1)?.body).toEqual({ lang: 'en', answer: 'Short deadline', follow_up_index: 1, use_llm: false })
   expect(screen.getByDisplayValue('Short deadline')).toBeTruthy()
   expect(screen.getByText(question.follow_up_chain[0])).toBeTruthy()
 })
@@ -200,7 +202,7 @@ it('appends redacted notes and links a newly captured metric to the pending revi
   expect((screen.getByLabelText('Outline and notes') as HTMLTextAreaElement).value).toBe(outline)
   expect(screen.queryByRole('link', { name: 'Review pending card' })).toBeNull()
   expect(calls.at(-1)?.body).toEqual({
-    notes: 'Improved Acme latency.', captured_metrics: {}, save_to_evidence: false,
+    lang: 'en', notes: 'Improved Acme latency.', captured_metrics: {}, save_to_evidence: false,
   })
   await user.type(notes(), 'Verified in production.')
   await user.click(screen.getByLabelText('Save to Evidence Vault for review'))
@@ -215,7 +217,7 @@ it('appends redacted notes and links a newly captured metric to the pending revi
   expect(notes().value).toBe('')
   expect(screen.queryByLabelText('Metric name')).toBeNull()
   expect(calls.at(-1)?.body).toEqual({
-    notes: 'Verified in production.', captured_metrics: { latency: '45 ms' }, save_to_evidence: true,
+    lang: 'en', notes: 'Verified in production.', captured_metrics: { latency: '45 ms' }, save_to_evidence: true,
   })
   expect(link.getAttribute('href')).toBe('#evidence/pending_review')
   await user.click(link)

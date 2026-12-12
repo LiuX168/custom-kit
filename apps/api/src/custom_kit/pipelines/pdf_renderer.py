@@ -9,6 +9,7 @@ from pathlib import Path
 from string import Template
 
 from custom_kit.core.exceptions import PDFRenderError
+from custom_kit.domain.models import Language
 from custom_kit.domain.resume import StructuredResumePayload
 
 # The source tree lives under apps/api. Compose mounts templates directly under /app.
@@ -16,13 +17,15 @@ _API_ROOT = Path(__file__).resolve().parents[3]
 _ROOT = _API_ROOT.parent.parent if _API_ROOT.parent.name == "apps" else _API_ROOT
 _TEMPLATE = _ROOT / "templates" / "ats_single_column.html"
 _FALLBACK = """<!doctype html>
-<html><head><meta charset="utf-8"><title>$candidate_name - $target_title</title>
+<html lang="$lang"><head><meta charset="utf-8"><title>$candidate_name - $target_title</title>
 <style>@page { size: A4; margin: 14mm 16mm; } body { font: 11pt/1.45 sans-serif; }</style>
 </head><body><h1>$candidate_name</h1><p>$target_title</p>
 $contact $summary $skills $sections</body></html>"""
 
 
-def render_resume_html(payload: StructuredResumePayload, template_path: Path | None = None) -> str:
+def render_resume_html(
+    payload: StructuredResumePayload, template_path: Path | None = None, *, lang: Language = "en"
+) -> str:
     """Substitute only escaped text and locally constructed markup, in a single pass."""
     try:
         source = (template_path or _TEMPLATE).read_text(encoding="utf-8")
@@ -32,16 +35,17 @@ def render_resume_html(payload: StructuredResumePayload, template_path: Path | N
     for section in payload.sections:
         bullets = "".join(f"<li>{escape(bullet.text)}</li>" for bullet in section.bullets)
         sections.append(f"<section><h2>{escape(section.heading)}</h2><ul>{bullets}</ul></section>")
+    skills_heading = "核心技能" if lang == "zh" else "Skills"
+    skills = ("、" if lang == "zh" else ", ").join(payload.skills)
     return Template(source).substitute(
+        lang="zh-CN" if lang == "zh" else "en",
         candidate_name=escape(payload.candidate_name),
         target_title=escape(payload.target_title),
         contact=f'<p class="contact">{escape(payload.contact_line)}</p>'
         if payload.contact_line
         else "",
         summary=f'<p class="summary">{escape(payload.summary)}</p>' if payload.summary else "",
-        skills=f"<h2>Skills</h2><p>{escape(', '.join(payload.skills))}</p>"
-        if payload.skills
-        else "",
+        skills=f"<h2>{skills_heading}</h2><p>{escape(skills)}</p>" if skills else "",
         sections="\n".join(sections),
     )
 

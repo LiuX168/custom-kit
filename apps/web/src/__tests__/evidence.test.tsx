@@ -1,8 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, it } from 'vitest'
+import { beforeEach, expect, it } from 'vitest'
 import App from '../App'
 import { card, mockApi, preview } from './fixtures'
+
+beforeEach(() => localStorage.setItem('custom-kit-locale', 'en'))
 
 it('requires an explicit approval, supports local only, and removes changed cards from a filtered list', async () => {
   const user = userEvent.setup()
@@ -63,7 +65,7 @@ it('shows a Git redaction diff with one-time aliases, and discards the original 
   await user.click(screen.getByRole('button', { name: 'Scan repository' }))
   expect(await screen.findByText('2 findings')).toBeTruthy()
   expect(calls.find(c => c.route === 'POST /evidence/scan/git')?.body).toEqual({
-    repo_path: 'C:/repo', author_filter: 'Lee', title: null, extra_aliases: { Example: '[ORG]' },
+    lang: 'en', repo_path: 'C:/repo', author_filter: 'Lee', title: null, extra_aliases: { Example: '[ORG]' },
   })
   expect([...document.querySelectorAll('pre')].map(el => el.textContent)).toEqual([preview.original_text, preview.redacted_text])
   expect(document.querySelectorAll('mark')).toHaveLength(4)
@@ -88,7 +90,7 @@ it('ingests resume text as a document, never as a Git scan', async () => {
   await user.click(screen.getByRole('button', { name: 'Import evidence' }))
   await screen.findByText('2 findings')
   expect(calls.find(c => c.route === 'POST /evidence')?.body).toEqual({
-    title: 'My work', source_type: 'existing_resume', source_ref: 'local.md',
+    lang: 'en', title: 'My work', source_type: 'existing_resume', source_ref: 'local.md',
     raw_content: preview.original_text, tech_stack: ['Go', 'SQL'], extra_aliases: {},
   })
 })

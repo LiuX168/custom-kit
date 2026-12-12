@@ -7,6 +7,7 @@ import { allPages, api } from '../api/client'
 import type { LLMTier, PrivacyApprovalStatus, SystemStatus } from '../api/types'
 import { dateTime, Empty, ErrorNotice, Heading, LoadState, PanelTitle } from '../components/ui'
 import { useLoad } from '../hooks'
+import { localeTag, useI18n } from '../i18n'
 
 async function counts() {
   const [jobs, cards, resumes, questions] = await Promise.all([
@@ -19,25 +20,26 @@ async function counts() {
 
 type Counts = Awaited<ReturnType<typeof counts>>
 const shortcuts = [
-  { key: 'jobs', label: 'Job descriptions', icon: BriefcaseBusiness, tone: 'bg-[#e5efff] text-[#375fb6]' },
-  { key: 'evidence', label: 'Evidence cards', icon: FolderLock, tone: 'bg-wash text-accent' },
-  { key: 'resumes', label: 'Resume versions', icon: FileText, tone: 'bg-[#f0eafe] text-[#754bb9]' },
-  { key: 'interviews', label: 'Interview questions', icon: MessagesSquare, tone: 'bg-[#fff0df] text-[#aa591c]' },
+  { key: 'jobs', icon: BriefcaseBusiness, tone: 'bg-[#e5efff] text-[#375fb6]' },
+  { key: 'evidence', icon: FolderLock, tone: 'bg-wash text-accent' },
+  { key: 'resumes', icon: FileText, tone: 'bg-[#f0eafe] text-[#754bb9]' },
+  { key: 'interviews', icon: MessagesSquare, tone: 'bg-[#fff0df] text-[#aa591c]' },
 ] as const
 
-const statuses: { key: PrivacyApprovalStatus; label: string; color: string }[] = [
-  { key: 'approved_sanitized', label: 'Approved', color: '#10947d' },
-  { key: 'pending_review', label: 'Pending review', color: '#eea534' },
-  { key: 'local_only', label: 'Local only', color: '#8192b0' },
+const statuses: { key: PrivacyApprovalStatus; color: string }[] = [
+  { key: 'approved_sanitized', color: '#10947d' },
+  { key: 'pending_review', color: '#eea534' },
+  { key: 'local_only', color: '#8192b0' },
 ]
 
 function EvidenceReview({ data }: { data?: Counts }) {
+  const { t: { overview, approval, common } } = useI18n()
   const total = data?.evidence
   let offset = 0
   return (
     <section className="panel flex flex-col justify-between gap-5">
-      <PanelTitle title="Evidence review">
-        <a href="#evidence" className="link">Open vault <ArrowRight size={15} /></a>
+      <PanelTitle title={overview.review}>
+        <a href="#evidence" className="link">{overview.openVault} <ArrowRight size={15} /></a>
       </PanelTitle>
       <div className="flex flex-wrap items-center justify-around gap-5 py-2">
         <div className="relative size-[138px] shrink-0">
@@ -53,15 +55,15 @@ function EvidenceReview({ data }: { data?: Counts }) {
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
             <strong className="text-[1.7rem] leading-tight tracking-tight">{total ?? '—'}</strong>
-            <span className="text-xs text-muted">Total cards</span>
+            <span className="text-xs text-muted">{overview.total}</span>
           </div>
         </div>
         <div className="w-full max-w-[245px] min-w-[150px] flex-1 space-y-1">
-          {statuses.map(({ key, label, color }) => (
+          {statuses.map(({ key, color }) => (
             <a className="flex items-center gap-2.5 rounded-md px-1.5 py-2 text-[.82rem] hover:bg-surface"
               href={`#evidence/${key}`} key={key}>
               <span className="dot" style={{ backgroundColor: color }} />
-              <span className="flex-1">{label}</span>
+              <span className="flex-1">{key === 'approved_sanitized' ? common.approved : approval[key]}</span>
               <strong className="tabular-nums">{data?.byStatus[key] ?? '—'}</strong>
             </a>
           ))}
@@ -69,105 +71,108 @@ function EvidenceReview({ data }: { data?: Counts }) {
       </div>
       <div className="border-t pt-4 text-[.81rem] text-muted">
         {data?.byStatus.pending_review ?
-          <a href="#evidence/pending_review" className="link">Review pending cards <ArrowRight size={15} /></a> :
-          'Only approved cards are used for diagnosis and resumes.'}
+          <a href="#evidence/pending_review" className="link">{overview.pending} <ArrowRight size={15} /></a> :
+          overview.approvedOnly}
       </div>
     </section>
   )
 }
 
-function Tier({ title, tier }: { title: string; tier: LLMTier }) {
-  const Icon = title === 'Local tier' ? Cpu : Cloud
+function Tier({ local = false, tier }: { local?: boolean; tier: LLMTier }) {
+  const { t: { overview } } = useI18n()
+  const Icon = local ? Cpu : Cloud
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 last:pb-0">
       <div className="flex w-28 items-center gap-2.5 text-[.83rem] font-medium">
-        <Icon size={17} className="text-muted" />{title}
+        <Icon size={17} className="text-muted" />{local ? overview.localTier : overview.cloudTier}
       </div>
       <span className="min-w-0 flex-1 text-right text-[.82rem]">
         <strong className="block font-mono text-[.8rem] font-medium">{tier.model}</strong>
-        <span className="text-xs text-muted">{tier.provider} · {tier.is_local ? 'Local' : 'Remote'}</span>
+        <span className="text-xs text-muted">{tier.provider} · {tier.is_local ? overview.local : overview.remote}</span>
       </span>
     </div>
   )
 }
 
 function SystemPanel({ status }: { status?: SystemStatus }) {
+  const { t: { overview, approval } } = useI18n()
   const posture = status?.privacy_and_llm
   return (
     <section className="panel">
-      <PanelTitle title="System & privacy">
+      <PanelTitle title={overview.system}>
         {posture &&
           <span className={`badge ${posture.privacy_strict_mode ? 'good' : 'warn'}`}>
-            <ShieldCheck size={14} />Strict mode {posture.privacy_strict_mode ? 'on' : 'off'}
+            <ShieldCheck size={14} />{posture.privacy_strict_mode ? overview.strictOn : overview.strictOff}
           </span>}
       </PanelTitle>
       {status && posture ?
         <div className="mt-3 divide-y">
           <div className="flex items-center justify-between gap-2 py-3 text-[.83rem] font-medium">
-            <span className="actions"><Database size={17} className="text-muted" />Database</span>
+            <span className="actions"><Database size={17} className="text-muted" />{overview.database}</span>
             <span className={`actions gap-2 ${status.database_ok ? 'text-accent' : 'text-red-700'}`}>
-              <span className="dot bg-current" />{status.database_ok ? 'Healthy' : 'Unavailable'}
+              <span className="dot bg-current" />{status.database_ok ? overview.healthy : overview.unavailable}
             </span>
           </div>
           <div className="flex items-center justify-between gap-2 py-3 text-[.83rem] font-medium">
-            <span className="actions"><LockKeyhole size={17} className="text-muted" />Sensitive data</span>
+            <span className="actions"><LockKeyhole size={17} className="text-muted" />{overview.sensitive}</span>
             <span className={posture.privacy_strict_mode && !posture.allow_cloud_for_sensitive ? 'text-accent' : 'text-amber-ink'}>
-              {posture.allow_cloud_for_sensitive ? 'Cloud allowed' :
-                posture.privacy_strict_mode ? 'Local only' : 'Locality not enforced'}
+              {posture.allow_cloud_for_sensitive ? overview.cloudAllowed :
+                posture.privacy_strict_mode ? approval.local_only : overview.unrestricted}
             </span>
           </div>
-          <Tier title="Local tier" tier={posture.local_tier} />
-          <Tier title="Cloud tier" tier={posture.cloud_tier} />
+          <Tier local tier={posture.local_tier} />
+          <Tier tier={posture.cloud_tier} />
         </div> :
-        <p className="my-6 text-muted">Waiting for the API to report database health and model routing.</p>}
+        <p className="my-6 text-muted">{overview.waiting}</p>}
     </section>
   )
 }
 
 function AuditLog({ refresh }: { refresh: number }) {
+  const { locale, t: { overview, common } } = useI18n()
   const [tier, setTier] = useState('')
   const logs = useLoad(() => api.auditLogs({ limit: 10, tier: tier || undefined }), refresh + tier)
   return (
     <section className="panel overflow-hidden p-0 sm:p-0 lg:p-0">
       <div className="px-4 py-4 sm:px-6">
-        <PanelTitle title="LLM audit log" icon={History}>
+        <PanelTitle title={overview.audit} icon={History}>
           <label className="w-fit">
-            <span className="sr-only">Filter audit tier</span>
+            <span className="sr-only">{overview.filterTier}</span>
             <select className="min-h-8! py-1! text-xs!" value={tier} onChange={e => setTier(e.target.value)}>
-              <option value="">All tiers</option>
-              <option value="local_sensitive">Local sensitive</option>
-              <option value="cloud_reasoning">Cloud reasoning</option>
+              <option value="">{overview.allTiers}</option>
+              <option value="local_sensitive">{overview.localSensitive}</option>
+              <option value="cloud_reasoning">{overview.cloudReasoning}</option>
             </select>
           </label>
         </PanelTitle>
       </div>
       <LoadState resource={logs} />
       {logs.data && (logs.data.length ?
-        <div className="overflow-auto" role="region" aria-label="Recent model calls" tabIndex={0}>
+        <div className="overflow-auto" role="region" aria-label={overview.recent} tabIndex={0}>
           <table className="records md:min-w-[710px]">
             <thead><tr>
-              <th className="pl-6">Task</th><th>Tier</th><th>Model / provider</th>
-              <th>Sanitized approval</th><th className="text-right">Tokens</th><th className="pr-6 text-right">Time</th>
+              <th className="pl-6">{overview.task}</th><th>{overview.tier}</th><th>{overview.modelProvider}</th>
+              <th>{overview.approval}</th><th className="text-right">{overview.tokens}</th><th className="pr-6 text-right">{overview.time}</th>
             </tr></thead>
             <tbody>
               {logs.data.map(log => (
                 <tr key={log.id}>
-                  <td data-label="Task" className="font-medium text-ink md:pl-6">{log.task_name.replaceAll('_', ' ')}</td>
-                  <td data-label="Tier"><span className="tag">{log.tier === 'local_sensitive' ? 'Local sensitive' : 'Cloud reasoning'}</span></td>
-                  <td data-label="Model"><div><span className="font-mono text-xs">{log.model}</span><p className="help">{log.provider}</p></div></td>
-                  <td data-label="Sanitized approval">{log.sanitized_approved ? <span className="badge good">Approved</span> : 'No'}</td>
-                  <td data-label="Tokens" className="text-right tabular-nums" title={`${log.prompt_tokens} input · ${log.completion_tokens} output`}>
-                    {log.total_tokens.toLocaleString()}
+                  <td data-label={overview.task} className="font-medium text-ink md:pl-6">{overview.taskName(log.task_name)}</td>
+                  <td data-label={overview.tier}><span className="tag">{log.tier === 'local_sensitive' ? overview.localSensitive : overview.cloudReasoning}</span></td>
+                  <td data-label={overview.model}><div><span className="font-mono text-xs">{log.model}</span><p className="help">{log.provider}</p></div></td>
+                  <td data-label={overview.approval}>{log.sanitized_approved ? <span className="badge good">{common.approved}</span> : overview.no}</td>
+                  <td data-label={overview.tokens} className="text-right tabular-nums" title={overview.usage(log.prompt_tokens, log.completion_tokens)}>
+                    {log.total_tokens.toLocaleString(localeTag(locale))}
                   </td>
-                  <td data-label="Time" className="text-right whitespace-nowrap text-muted md:pr-6">{dateTime(log.created_at)}</td>
+                  <td data-label={overview.time} className="text-right whitespace-nowrap text-muted md:pr-6">{dateTime(log.created_at, locale)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div> :
         <div className="border-t">
-          <Empty icon={History} title={tier ? 'No calls for this tier' : 'No model calls yet'}>
-            Recent model calls appear here with their routing and token counts.
+          <Empty icon={History} title={tier ? overview.noTier : overview.noCalls}>
+            {overview.empty}
           </Empty>
         </div>)}
     </section>
@@ -175,6 +180,7 @@ function AuditLog({ refresh }: { refresh: number }) {
 }
 
 export function Overview({ system }: { system: ReturnType<typeof useLoad<SystemStatus>> }) {
+  const { t: { nav, common, overview } } = useI18n()
   const [refresh, setRefresh] = useState(0)
   const totals = useLoad(counts, String(refresh))
   function refreshAll() {
@@ -184,15 +190,15 @@ export function Overview({ system }: { system: ReturnType<typeof useLoad<SystemS
 
   return (
     <>
-      <Heading title="Overview" description="Your workspace, privacy settings and recent model activity.">
+      <Heading title={nav.overview} description={overview.description}>
         <button className="btn" onClick={refreshAll} disabled={totals.busy || system.busy}>
-          <RefreshCw size={15} />Refresh
+          <RefreshCw size={15} />{overview.refresh}
         </button>
-        <a className="btn primary" href="#jobs/add"><Plus size={17} />Add JD</a>
+        <a className="btn primary" href="#jobs/add"><Plus size={17} />{common.addJD}</a>
       </Heading>
       <ErrorNotice error={system.error || totals.error} retry={refreshAll} />
       <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
-        {shortcuts.map(({ key, label, icon: Icon, tone }) => (
+        {shortcuts.map(({ key, icon: Icon, tone }) => (
           <a key={key} className="panel group flex flex-col gap-3 transition-shadow hover:shadow-md lg:p-5"
             href={`#${key}`}>
             <div className="flex items-center justify-between">
@@ -203,7 +209,7 @@ export function Overview({ system }: { system: ReturnType<typeof useLoad<SystemS
               <strong className="block text-[1.85rem] leading-tight tracking-tight tabular-nums">
                 {totals.data?.[key] ?? '—'}
               </strong>
-              <span className="text-[.82rem] font-medium text-muted">{label}</span>
+              <span className="text-[.82rem] font-medium text-muted">{overview.counts[key]}</span>
             </div>
           </a>
         ))}

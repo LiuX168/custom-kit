@@ -3,51 +3,46 @@ import { Plus } from 'lucide-react'
 import { api } from '../api/client'
 import type { EvidenceScanResult, EvidenceSourceType } from '../api/types'
 import { useAction } from '../hooks'
+import { useI18n, type Messages } from '../i18n'
 import { Close, ErrorNotice, PanelTitle, splitList, textField } from './ui'
 
-export const sourceLabels: Record<EvidenceSourceType, string> = {
-  git_repo: 'Git repository',
-  markdown_doc: 'Markdown document',
-  existing_resume: 'Existing resume',
-  metric_interview: 'Metric interview',
-}
-
-export function pairs(fields: FormData): Record<string, string> {
+export function pairs(fields: FormData, errors: Messages['errors']): Record<string, string> {
   const names = fields.getAll('key')
   const values = fields.getAll('value')
   const rows = names.map((name, i) => [String(name).trim(), String(values[i]).trim()] as const)
   const result = Object.fromEntries(rows)
-  if (rows.some(([name, value]) => !name || !value)) throw new Error('Enter both a name and a value for each row.')
-  if (Object.keys(result).length !== rows.length) throw new Error('Enter a unique name for each row.')
+  if (rows.some(([name, value]) => !name || !value)) throw new Error(errors.pair)
+  if (Object.keys(result).length !== rows.length) throw new Error(errors.unique)
   return result
 }
 
 export function ExtraFields({ aliases = false }: { aliases?: boolean }) {
   const [rows, setRows] = useState<number[]>([])
-  const name = aliases ? 'alias' : 'metric'
+  const { t: { common, evidence } } = useI18n()
   return (
     <div className="stack items-start gap-2">
       {rows.map((id, i) => (
         <div className="flex w-full items-end gap-1.5" key={id}>
           <div className="field-row flex-1 gap-2">
-            <label className="field">{aliases ? 'Original term' : 'Metric name'}
-              <input name="key" required placeholder={aliases ? 'Internal project' : 'Throughput'} />
+            <label className="field">{aliases ? evidence.originalTerm : evidence.metricName}
+              <input name="key" required placeholder={aliases ? evidence.internal : evidence.throughput} />
             </label>
-            <label className="field">{aliases ? 'Replacement' : 'Measured value'}
-              <input name="value" required placeholder={aliases ? '[PROJECT]' : '800 jobs per hour'} />
+            <label className="field">{aliases ? common.replacement : evidence.value}
+              <input name="value" required placeholder={aliases ? '[PROJECT]' : evidence.valueHint} />
             </label>
           </div>
-          <Close label={`Remove ${name} ${i + 1}`} onClick={() => setRows(rows.filter(row => row !== id))} />
+          <Close label={evidence.remove(aliases, i + 1)} onClick={() => setRows(rows.filter(row => row !== id))} />
         </div>
       ))}
       <button type="button" className="link" onClick={() => setRows([...rows, (rows.at(-1) ?? 0) + 1])}>
-        <Plus size={15} />{aliases ? 'Add one-time alias' : 'Add custom metric'}
+        <Plus size={15} />{aliases ? evidence.addAlias : evidence.addMetric}
       </button>
     </div>
   )
 }
 
 export function EvidenceForm({ git, onSave }: { git: boolean; onSave: (result: EvidenceScanResult) => void }) {
+  const { t: { evidence, errors } } = useI18n()
   const action = useAction()
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -55,7 +50,7 @@ export function EvidenceForm({ git, onSave }: { git: boolean; onSave: (result: E
     const fields = new FormData(form)
     action.run(async () => {
       const title = textField(fields, 'title')
-      const extra_aliases = pairs(fields)
+      const extra_aliases = pairs(fields, errors)
       const result = git ? await api.scanGit({
         repo_path: textField(fields, 'repo_path'),
         author_filter: textField(fields, 'author_filter') || null,
@@ -75,46 +70,46 @@ export function EvidenceForm({ git, onSave }: { git: boolean; onSave: (result: E
   }
   return (
     <form className="panel stack" onSubmit={submit} autoComplete="off">
-      <PanelTitle title={git ? 'Scan a local Git repository' : 'Import text for review'}>
+      <PanelTitle title={git ? evidence.scanTitle : evidence.importTitle}>
         <Close onClick={() => { window.location.hash = 'evidence' }} />
       </PanelTitle>
-      {git && <label className="field">Repository path
+      {git && <label className="field">{evidence.path}
         <input name="repo_path" placeholder="C:\projects\my-service" required maxLength={1000} />
-        <span className="help">Use a path on the API host. The scan reads Git history and project structure.</span>
+        <span className="help">{evidence.pathHint}</span>
       </label>}
       <div className="field-row">
-        <label className="field">Evidence title{git && ' (optional)'}
-          <input name="title" required={!git} maxLength={200} placeholder={git ? 'Defaults to the repository name' : 'Payments migration'} />
+        <label className="field">{evidence.title}{git && evidence.optional}
+          <input name="title" required={!git} maxLength={200} placeholder={git ? evidence.repoName : evidence.example} />
         </label>
         {git ?
-          <label className="field">Author filter (optional)
-            <input name="author_filter" maxLength={200} placeholder="Git author name or email" />
+          <label className="field">{evidence.author}
+            <input name="author_filter" maxLength={200} placeholder={evidence.authorHint} />
           </label> :
           <>
-            <label className="field">Source type
+            <label className="field">{evidence.sourceType}
               <select name="source_type">
-                <option value="markdown_doc">Markdown document</option>
-                <option value="existing_resume">Existing resume</option>
-                <option value="metric_interview">Metric interview</option>
+                <option value="markdown_doc">{evidence.sources.markdown_doc}</option>
+                <option value="existing_resume">{evidence.sources.existing_resume}</option>
+                <option value="metric_interview">{evidence.sources.metric_interview}</option>
               </select>
             </label>
-            <label className="field">Source reference
-              <input name="source_ref" required maxLength={1000} placeholder="File name, path or reference" />
+            <label className="field">{evidence.reference}
+              <input name="source_ref" required maxLength={1000} placeholder={evidence.referenceHint} />
             </label>
-            <label className="field">Tech stack
+            <label className="field">{evidence.stack}
               <input name="tech_stack" placeholder="Go, Redis, PostgreSQL" />
             </label>
           </>}
       </div>
-      {!git && <label className="field">Document or resume text
-        <textarea name="raw_content" required rows={6} spellCheck={false} placeholder="Paste the original text here…" />
+      {!git && <label className="field">{evidence.text}
+        <textarea name="raw_content" required rows={6} spellCheck={false} placeholder={evidence.paste} />
       </label>}
       <ExtraFields aliases />
       <ErrorNotice error={action.error} />
       <div className="actions justify-between border-t pt-4">
-        <p className="help">Saves a pending card and shows substitutions for review.</p>
+        <p className="help">{evidence.importHint}</p>
         <button className="btn primary" disabled={action.busy}>
-          {action.busy ? 'Processing…' : git ? 'Scan repository' : 'Import evidence'}
+          {action.busy ? evidence.processing : git ? evidence.scanRepo : evidence.import}
         </button>
       </div>
     </form>

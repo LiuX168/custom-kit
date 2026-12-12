@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from custom_kit.domain.evidence import EvidenceRead
+from custom_kit.domain.models import Language
 
 InterviewCategory = Literal[
     "project_deep_dive", "architecture_tradeoff", "jd_gap", "reliability_testing"
@@ -16,6 +17,7 @@ class InterviewGenerateRequest(BaseModel):
     resume_version_id: str = Field(min_length=1)
     count: int = Field(default=5, ge=1, le=15)
     use_llm: bool = True
+    lang: Language = "en"
 
 
 class GeneratedInterviewItem(BaseModel):
@@ -55,6 +57,7 @@ class InterviewPracticeRequest(BaseModel):
     answer: str = Field(min_length=1, max_length=5000)
     follow_up_index: int = Field(default=0, ge=0, le=10)
     use_llm: bool = False
+    lang: Language = "en"
 
 
 class InterviewCoaching(BaseModel):
@@ -82,6 +85,7 @@ class InterviewRetrospectiveRequest(BaseModel):
     notes: str = Field(min_length=1, max_length=5000)
     captured_metrics: dict[str, str] = Field(default_factory=dict)
     save_to_evidence: bool = True
+    lang: Language = "en"
 
 
 class InterviewRetrospectiveResult(BaseModel):

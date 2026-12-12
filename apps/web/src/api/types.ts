@@ -1,4 +1,10 @@
 // Response datetimes are ISO strings. A field with a backend default is optional on input.
+export type Locale = 'zh' | 'en'
+
+interface Localized {
+  lang?: Locale
+}
+
 interface RecordFields {
   id: string
   created_at: string
@@ -122,7 +128,7 @@ export interface RedactionPreviewResponse {
 export type EvidenceSourceType = 'git_repo' | 'markdown_doc' | 'existing_resume' | 'metric_interview'
 export type PrivacyApprovalStatus = 'pending_review' | 'approved_sanitized' | 'local_only'
 
-export interface GitScanRequest {
+export interface GitScanRequest extends Localized {
   repo_path: string
   author_filter?: string | null
   max_commits?: number
@@ -130,7 +136,7 @@ export interface GitScanRequest {
   extra_aliases?: Record<string, string>
 }
 
-export interface EvidenceCreate {
+export interface EvidenceCreate extends Localized {
   title: string
   source_type?: EvidenceSourceType
   source_ref: string
@@ -174,7 +180,7 @@ export interface EvidenceScanResult {
   metric_prompts: MetricPrompt[]
 }
 
-export interface DiagnosisRequest {
+export interface DiagnosisRequest extends Localized {
   jd_id?: string | null
   role_category?: string | null
   evidence_ids?: string[] | null
@@ -190,7 +196,7 @@ export interface DiagnosisResult {
   recommendations: string[]
 }
 
-export interface ResumeGenerateRequest {
+export interface ResumeGenerateRequest extends Localized {
   name: string
   target_jd_id?: string | null
   role_category?: string | null
@@ -211,7 +217,7 @@ export interface ResumeSection {
   bullets: ResumeBullet[]
 }
 
-export interface StructuredResumePayload {
+export interface StructuredResumePayload extends Localized {
   candidate_name: string
   contact_line: string
   target_title: string
@@ -241,7 +247,7 @@ export interface ResumeUpdate {
 
 export type InterviewCategory = 'project_deep_dive' | 'architecture_tradeoff' | 'jd_gap' | 'reliability_testing'
 
-export interface InterviewGenerateRequest {
+export interface InterviewGenerateRequest extends Localized {
   resume_version_id: string
   count?: number
   use_llm?: boolean
@@ -261,7 +267,7 @@ export interface InterviewQuestionUpdate {
   follow_up_chain?: string[] | null
 }
 
-export interface InterviewPracticeRequest {
+export interface InterviewPracticeRequest extends Localized {
   answer: string
   follow_up_index?: number
   use_llm?: boolean
@@ -277,7 +283,7 @@ export interface InterviewPracticeFeedback {
   used_llm: boolean
 }
 
-export interface InterviewRetrospectiveRequest {
+export interface InterviewRetrospectiveRequest extends Localized {
   notes: string
   captured_metrics?: Record<string, string>
   save_to_evidence?: boolean

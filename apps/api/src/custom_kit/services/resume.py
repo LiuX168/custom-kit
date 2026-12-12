@@ -42,7 +42,7 @@ class ResumeService:
             jd = self._jobs.get_jd(jd_id)
             return jd.title, jd.parsed_skills or extract_jd_signals(jd.raw_content, jd.tags).skills
         profile = self._jobs.get_role_profile(role_category=role_category)
-        return role_category or "Software Engineer", [item.skill for item in profile.top_skills]
+        return role_category or "", [item.skill for item in profile.top_skills]
 
     def _approved_evidence(self, evidence_ids: list[str] | None) -> tuple[list[EvidenceRead], int]:
         skipped = 0
@@ -80,7 +80,9 @@ class ResumeService:
     def diagnose(self, payload: DiagnosisRequest) -> DiagnosisResult:
         title, skills = self._target(payload.jd_id, payload.role_category)
         cards, skipped = self._approved_evidence(payload.evidence_ids)
-        return resume_engine.diagnose_fit(skills, title, cards, skipped_unapproved_count=skipped)
+        return resume_engine.diagnose_fit(
+            skills, title, cards, skipped_unapproved_count=skipped, lang=payload.lang
+        )
 
     def _record_audit(self, request: LLMRequest, response: LLMResponse) -> None:
         self._audit.record(request, response)
@@ -100,10 +102,13 @@ class ResumeService:
             target_title=title,
             target_skills=skills,
             approved_evidence=cards,
-            candidate_name=payload.candidate_name,
+            candidate_name="候选人"
+            if payload.lang == "zh" and "candidate_name" not in payload.model_fields_set
+            else payload.candidate_name,
             contact_line=payload.contact_line,
             router=router,
             use_llm=payload.use_llm,
+            lang=payload.lang,
         )
         record = self._repo.create(
             name=payload.name,
@@ -139,7 +144,9 @@ class ResumeService:
                 "used_evidence_ids": [card.id for card in cards],
             }
             if payload.content_markdown is None:
-                record.content_markdown = resume_engine.render_resume_markdown(structured)
+                record.content_markdown = resume_engine.render_resume_markdown(
+                    structured, lang=structured.lang
+                )
         if payload.content_markdown is not None:
             record.content_markdown = payload.content_markdown
         if payload.name is not None:
@@ -151,7 +158,7 @@ class ResumeService:
         if format == "markdown":
             return record.content_markdown.encode("utf-8")
         structured = StructuredResumePayload.model_validate(record.structured_payload)
-        html = pdf_renderer.render_resume_html(structured)
+        html = pdf_renderer.render_resume_html(structured, lang=structured.lang)
         return pdf_renderer.render_html_to_pdf(html) if format == "pdf" else html.encode("utf-8")
 
     def delete_resume(self, resume_id: str) -> None:

@@ -3,26 +3,32 @@ import { ArrowLeft, ArrowRight, Check, Minus, RotateCcw } from 'lucide-react'
 import { api } from '../api/client'
 import type { InterviewPracticeFeedback, InterviewQuestionRead } from '../api/types'
 import { useAction } from '../hooks'
+import { useI18n } from '../i18n'
 import { ErrorNotice, ModelOption } from './ui'
 
 function Feedback({ result }: { result: InterviewPracticeFeedback }) {
+  const { t: { interview } } = useI18n()
   return (
     <div role="status" className="stack gap-3 rounded-lg border bg-white p-3">
       <div className="actions">
-        <span className="badge font-semibold">Score {result.score}/100</span>
-        <span className="help">{result.used_llm ? 'With model coaching' : 'Local rubric'}</span>
+        <span className="badge font-semibold">{interview.score} {result.score}/100</span>
+        <span className="help">{result.used_llm ? interview.coached : interview.local}</span>
       </div>
-      <div className="actions" aria-label="STAR coverage">
-        {Object.entries(result.star_coverage).map(([name, covered]) =>
-          <span key={name} className={`tag capitalize ${covered ? 'good' : 'warn'}`}>
-            {covered ? <Check size={13} /> : <Minus size={13} />}
-            {name}<span className="sr-only">{covered ? ' covered' : ' missing'}</span>
-          </span>)}
+      <div className="actions" aria-label={interview.coverage}>
+        {(['situation', 'task', 'action', 'result'] as const).map(name => {
+          const covered = result.star_coverage[name]
+          return (
+            <span key={name} className={`tag capitalize ${covered ? 'good' : 'warn'}`}>
+              {covered ? <Check size={13} /> : <Minus size={13} />}
+              {interview.star[name]}<span className="sr-only">{covered ? interview.covered : interview.missing}</span>
+            </span>
+          )
+        })}
       </div>
       <div className="field-row text-[.82rem]">
         {(['strengths', 'gaps'] as const).map(key => result[key].length > 0 &&
           <div key={key}>
-            <strong className="capitalize">{key}</strong>
+            <strong className="capitalize">{interview[key]}</strong>
             <ul className="mt-1 list-disc space-y-1 pl-4">
               {result[key].map((tip, index) => <li key={index}>{tip}</li>)}
             </ul>
@@ -33,6 +39,7 @@ function Feedback({ result }: { result: InterviewPracticeFeedback }) {
 }
 
 export function InterviewPractice({ item }: { item: InterviewQuestionRead }) {
+  const { t: { interview } } = useI18n()
   const chain = item.follow_up_chain
   const [step, setStep] = useState(0)
   const [practicing, setPracticing] = useState(false)
@@ -63,7 +70,7 @@ export function InterviewPractice({ item }: { item: InterviewQuestionRead }) {
   return (
     <div className="stack gap-3 rounded-lg bg-surface p-4">
       <div className="actions justify-between">
-        <span className="eyebrow">{chain.length ? `Follow-up ${step} of ${chain.length}` : 'Opening question'}</span>
+        <span className="eyebrow">{chain.length ? interview.followUp(step, chain.length) : interview.opening}</span>
         <div className="flex gap-1" aria-hidden="true">
           {chain.map((_, index) =>
             <span key={index} className={`h-1.5 w-5 rounded-full ${index < step ? 'bg-accent' : 'bg-slate-200'}`} />)}
@@ -71,37 +78,37 @@ export function InterviewPractice({ item }: { item: InterviewQuestionRead }) {
       </div>
       {feedback && <Feedback result={feedback} />}
       <div aria-live="polite">
-        {complete ? <p className="font-medium text-accent">Practice complete</p> :
+        {complete ? <p className="font-medium text-accent">{interview.complete}</p> :
           step ? <p className="font-medium text-ink">{feedback?.next_follow_up ?? chain[step - 1]}</p> :
-            <p className="help">Describe the situation, your task, what you did and the result.</p>}
+            <p className="help">{interview.guide}</p>}
       </div>
       {practicing && !complete &&
         <form className="stack gap-3" autoComplete="off" onSubmit={evaluate}>
-          <label className="field">Your answer
+          <label className="field">{interview.answer}
             <textarea rows={3} required maxLength={5000} spellCheck={false} disabled={action.busy} value={answer}
               onChange={event => setAnswer(event.target.value)} />
           </label>
-          <ModelOption>Share your redacted answer and STAR checklist for extra coaching</ModelOption>
+          <ModelOption>{interview.coaching}</ModelOption>
           <ErrorNotice error={action.error} />
           <button className="btn small primary self-start" disabled={action.busy || !answer.trim()}>
-            {action.busy ? 'Evaluating…' : 'Evaluate answer'}
+            {action.busy ? interview.evaluating : interview.evaluate}
           </button>
         </form>}
       <div className="actions">
         {!practicing && step > 0 && <button className="btn small" onClick={() => setStep(step - 1)}>
-          <ArrowLeft size={14} />Previous
+          <ArrowLeft size={14} />{interview.previous}
         </button>}
         {!practicing && step < chain.length &&
           <button className="btn small" onClick={() => setStep(step + 1)}>
-            {step ? 'Next follow-up' : 'Reveal follow-up'}<ArrowRight size={14} />
+            {step ? interview.next : interview.reveal}<ArrowRight size={14} />
           </button>}
         {(complete || (!practicing && step > 0 && step === chain.length)) &&
-          <button className="link" onClick={restart}><RotateCcw size={14} />Start over</button>}
+          <button className="link" onClick={restart}><RotateCcw size={14} />{interview.restart}</button>}
         <button className="link" disabled={action.busy} aria-expanded={practicing} onClick={() => {
           if (practicing) restart()
           setPracticing(!practicing)
         }}>
-          {practicing ? 'End practice' : 'Mock practice'}
+          {practicing ? interview.end : interview.practice}
         </button>
       </div>
     </div>
