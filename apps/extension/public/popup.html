@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>custom-kit JD Clipper</title>
+    <link rel="stylesheet" href="popup.css">
+    <script src="popup.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="9" fill="currentColor"/>
+        <path d="M12 8h10v17l-6-4-6 4V8h2M13 13h6m-6 4h4" fill="none"
+              stroke="white" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+      </svg>
+      <h1>JD Clipper</h1>
+      <span id="source"></span>
+    </header>
+    <form id="clip" autocomplete="off">
+      <fieldset id="preview" disabled>
+        <label>Title
+          <input id="title" maxlength="200" required>
+        </label>
+        <div class="row">
+          <label>Company
+            <input id="company" maxlength="200" placeholder="Unknown">
+          </label>
+          <label>Role category
+            <select id="role">
+              <option value="sdet">SDET</option>
+              <option value="backend">Backend</option>
+              <option value="frontend">Frontend</option>
+              <option value="fullstack">Full stack</option>
+              <option value="ai_engineer">AI engineer</option>
+            </select>
+          </label>
+        </div>
+        <label>Tags <span>Separate with commas</span>
+          <input id="tags">
+        </label>
+        <label>Raw content
+          <textarea id="content" rows="6" required minlength="10"></textarea>
+        </label>
+      </fieldset>
+      <label class="connection">Local API
+        <input id="api-base-url" type="url" value="http://127.0.0.1:8000" required spellcheck="false">
+      </label>
+      <button type="submit" disabled>Clip to custom-kit</button>
+      <p id="status" role="status">Reading this tab…</p>
+    </form>
+  </body>
+</html>
