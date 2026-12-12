@@ -5,6 +5,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from custom_kit.core.exceptions import PrivacyViolationError
 from custom_kit.domain.models import EvidenceSourceType, PrivacyApprovalStatus
 from custom_kit.domain.privacy import RedactionPreviewResponse
 
@@ -41,7 +42,7 @@ class EvidenceUpdate(BaseModel):
 
 
 class EvidenceApprovalUpdate(BaseModel):
-    """Explicit review decision for the current summary."""
+    """Explicit review decision for the current evidence card."""
 
     privacy_status: PrivacyApprovalStatus
 
@@ -70,6 +71,14 @@ class EvidenceRead(BaseModel):
     privacy_status: PrivacyApprovalStatus
     created_at: datetime
     updated_at: datetime
+
+    def approved_facts(self) -> dict[str, Any]:
+        """Allowlist the reviewed fields shared with reasoning providers."""
+        if self.privacy_status != PrivacyApprovalStatus.APPROVED_SANITIZED:
+            raise PrivacyViolationError(f"Evidence '{self.id}' has not been approved.")
+        return self.model_dump(
+            include={"id", "title", "sanitized_summary", "tech_stack", "metrics"}
+        )
 
 
 class EvidenceScanResult(BaseModel):

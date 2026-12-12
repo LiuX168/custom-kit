@@ -45,3 +45,10 @@ class LLMProviderError(CustomKitError):
 
     status_code = 502
     error_code = "LLM_PROVIDER_ERROR"
+
+
+class PDFRenderError(CustomKitError):
+    """Raised when a local browser cannot print a resume."""
+
+    status_code = 503
+    error_code = "PDF_RENDER_UNAVAILABLE"

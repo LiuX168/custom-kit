@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from custom_kit.domain.models import EvidenceSourceType, PrivacyApprovalStatus
@@ -47,7 +47,8 @@ class EvidenceRepository:
         *,
         source_type: str | None = None,
         privacy_status: str | None = None,
-        limit: int = 50,
+        evidence_ids: list[str] | None = None,
+        limit: int | None = 50,
         offset: int = 0,
     ) -> list[EvidenceItemTable]:
         stmt = select(EvidenceItemTable).order_by(
@@ -57,7 +58,17 @@ class EvidenceRepository:
             stmt = stmt.where(EvidenceItemTable.source_type == source_type)
         if privacy_status is not None:
             stmt = stmt.where(EvidenceItemTable.privacy_status == privacy_status)
+        if evidence_ids is not None:
+            stmt = stmt.where(EvidenceItemTable.id.in_(evidence_ids))
         return list(self._session.scalars(stmt.limit(limit).offset(offset)).all())
+
+    def count_unapproved(self) -> int:
+        stmt = (
+            select(func.count())
+            .select_from(EvidenceItemTable)
+            .where(EvidenceItemTable.privacy_status != PrivacyApprovalStatus.APPROVED_SANITIZED)
+        )
+        return self._session.scalar(stmt) or 0
 
     def update(self, record: EvidenceItemTable) -> EvidenceItemTable:
         self._session.commit()

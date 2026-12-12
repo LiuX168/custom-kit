@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+  <title>$candidate_name - $target_title</title>
+  <style>
+    @page { size: A4; margin: 14mm 16mm; }
+    body {
+      margin: 0;
+      color: #202c38;
+      font: 10.5pt/1.48 Arial, "Microsoft YaHei", "PingFang SC", sans-serif;
+      overflow-wrap: anywhere;
+    }
+    header, li { break-inside: avoid; }
+    h1, h2, p, ul { margin: 0; }
+    h1 { font-size: 23pt; line-height: 1.2; }
+    .target { margin-top: 3pt; color: #205269; font-size: 13pt; font-weight: bold; }
+    .contact { margin-top: 3pt; font-size: 10pt; }
+    .summary { margin-top: 9pt; }
+    h2 {
+      margin: 13pt 0 5pt;
+      padding-bottom: 2pt;
+      border-bottom: 1px solid #a2b2bc;
+      color: #163e53;
+      font-size: 12pt;
+      break-after: avoid;
+    }
+    ul { padding-left: 15pt; }
+    li + li { margin-top: 5pt; }
+    @media screen {
+      body { max-width: 178mm; margin: 0 auto; padding: 6vw; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>$candidate_name</h1>
+    <p class="target">$target_title</p>
+    $contact
+  </header>
+  $summary
+  $skills
+  $sections
+</body>
+</html>

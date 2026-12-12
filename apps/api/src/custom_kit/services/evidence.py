@@ -121,6 +121,7 @@ class EvidenceService:
 
     def update_evidence(self, evidence_id: str, payload: EvidenceUpdate) -> EvidenceRead:
         record = self._get_record(evidence_id)
+        previous = (record.title, record.tech_stack, record.metrics)
         summary = payload.sanitized_summary
         if summary is not None and summary != record.sanitized_summary:
             record.sanitized_summary = redact_text(summary, self._rules()).redacted_text
@@ -131,6 +132,13 @@ class EvidenceService:
             record.tech_stack = payload.tech_stack
         if payload.metrics is not None:
             record.metrics = {**record.metrics, **_clean_metrics(payload.metrics)}
+        # Review covers every field that can leave the device with a resume request.
+        if record.privacy_status == PrivacyApprovalStatus.APPROVED_SANITIZED and previous != (
+            record.title,
+            record.tech_stack,
+            record.metrics,
+        ):
+            record.privacy_status = PrivacyApprovalStatus.PENDING_REVIEW.value
         return EvidenceRead.model_validate(self._repo.update(record))
 
     def update_approval(self, evidence_id: str, payload: EvidenceApprovalUpdate) -> EvidenceRead:
