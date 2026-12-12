@@ -12,7 +12,7 @@ function editedPayload(payload: StructuredResumePayload, fields: FormData) {
     target_title: textField(fields, 'target_title'),
     summary: textField(fields, 'summary'),
   }
-  function skills(name: string, previous: string[]) {
+  function commaList(name: string, previous: string[]) {
     const value = textField(fields, name)
     return value === previous.join(', ') ? previous : splitList(value)
   }
@@ -21,14 +21,14 @@ function editedPayload(payload: StructuredResumePayload, fields: FormData) {
     const edited = groups.map((group, i) => ({
       ...group,
       category: textField(fields, 'category.' + i),
-      skills: skills('skills.' + i, group.skills),
+      skills: commaList('skills.' + i, group.skills),
     }))
     next.skill_groups = edited
     if (edited.some((group, i) => group.skills !== groups[i].skills)) {
       next.skills = [...new Set(edited.flatMap(group => group.skills))]
     }
   } else {
-    next.skills = skills('skills', payload.skills)
+    next.skills = commaList('skills', payload.skills)
   }
 
   function bullets(items: ResumeBullet[], index: number) {
@@ -38,13 +38,17 @@ function editedPayload(payload: StructuredResumePayload, fields: FormData) {
   // PATCH validates both representations and rebuilds sections from edited projects.
   // Send a one-sided edit so the server can identify the source of each violation.
   if (payload.projects?.length) {
-    next.projects = payload.projects.map((project, i) => ({
-      ...project,
-      title: textField(fields, 'title.' + i),
-      role_or_context: textField(fields, 'role_or_context.' + i),
-      period: textField(fields, 'period.' + i),
-      bullets: bullets(project.bullets, i),
-    }))
+    next.projects = payload.projects.map((project, i) => {
+      const edited = { ...project, title: textField(fields, 'title.' + i), bullets: bullets(project.bullets, i) }
+      // Keep absent fields absent on older versions, but allow existing values to be cleared.
+      for (const key of ['role_or_context', 'period', 'summary'] as const) {
+        const value = textField(fields, key + '.' + i)
+        if (value || project[key] !== undefined) edited[key] = value
+      }
+      const stack = commaList('tech_stack.' + i, project.tech_stack ?? [])
+      if (stack.length || project.tech_stack) edited.tech_stack = stack
+      return edited
+    })
   } else {
     next.sections = payload.sections.map((section, i) => ({ ...section, bullets: bullets(section.bullets, i) }))
   }
@@ -57,7 +61,7 @@ export function ResumeEditor({ resume, payload, onUpdate, onCancel }: {
   onUpdate: (updated: ResumeVersionRead) => void
   onCancel: () => void
 }) {
-  const { t: { common, resume: copy } } = useI18n()
+  const { t: { common, resume: copy, discovery } } = useI18n()
   const save = useAction()
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -114,6 +118,12 @@ export function ResumeEditor({ resume, payload, onUpdate, onCancel }: {
                 <input name={'period.' + i} defaultValue={project.period} />
               </label>
             </div>
+            <label className="field">{copy.projectSummary}
+              <textarea name={'summary.' + i} rows={2} defaultValue={project.summary} />
+            </label>
+            <label className="field">{copy.projectStack}
+              <input name={'tech_stack.' + i} defaultValue={project.tech_stack?.join(', ')} placeholder={discovery.stackHint} />
+            </label>
             <ResumeBullets bullets={project.bullets} editGroup={i} />
           </fieldset>) : payload.sections.map((section, i) =>
             <fieldset className="stack border-t pt-4" key={i} aria-label={section.heading}>

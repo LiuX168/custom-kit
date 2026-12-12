@@ -10,8 +10,9 @@ import type {
   JDBatchParseRequest, JDBatchParseResult, JDCreate, JDParseRequest, JDParseResult, JDRead,
   LLMAuditLogRead, Locale, MetricPrompt,
   PrivacyApprovalStatus, PrivacyRuleCreate, PrivacyRuleRead, PrivacyRuleUpdate,
-  RedactionPreviewRequest, RedactionPreviewResponse, ResumeExportFormat, ResumeGenerateRequest,
-  ResumeUpdate, ResumeVersionRead, RoleProfileResponse, SystemStatus,
+  RedactionPreviewRequest, RedactionPreviewResponse, ResumeDensity, ResumeExemplarImportRequest,
+  ResumeExemplarRead, ResumeExemplarUpdate, ResumeExportFormat, ResumeGenerateRequest,
+  ResumeTemplateName, ResumeUpdate, ResumeVersionRead, RoleProfileResponse, SystemStatus,
 } from './types'
 
 const base = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '')
@@ -94,8 +95,12 @@ export async function allPages<T>(load: (page: Page) => Promise<T[]>): Promise<T
   }
 }
 
-function exportUrl(resumeId: string, format: ResumeExportFormat) {
-  return url(`/resumes/${id(resumeId)}/export`, { format })
+export type ResumeExportOptions = { template?: ResumeTemplateName; density?: ResumeDensity }
+
+function exportUrl(resumeId: string, format: ResumeExportFormat, options?: ResumeExportOptions) {
+  return url(`/resumes/${id(resumeId)}/export`, {
+    format, template: options?.template, density: options?.density,
+  })
 }
 
 function localized<T extends { lang?: Locale }>(body: T) {
@@ -245,6 +250,14 @@ export const api = {
   getCandidateProfile: () => json<CandidateProfileRead>(url('/resumes/profile')),
   updateCandidateProfile: (body: CandidateProfileUpdate) =>
     json<CandidateProfileRead>(url('/resumes/profile'), 'PUT', body),
+  listResumeExemplars: (query?: { role_category?: string; lang?: Locale }) =>
+    json<ResumeExemplarRead[]>(url('/resumes/exemplars', { ...query, lang: query?.lang ?? readLocale() })),
+  importResumeExemplar: (body: ResumeExemplarImportRequest) =>
+    json<ResumeExemplarRead>(url('/resumes/exemplars'), 'POST', localized(body)),
+  updateResumeExemplar: (key: string, body: ResumeExemplarUpdate) =>
+    json<ResumeExemplarRead>(url(`/resumes/exemplars/${id(key)}`), 'PATCH', body),
+  deleteResumeExemplar: (key: string) =>
+    json<void>(url(`/resumes/exemplars/${id(key)}`), 'DELETE'),
   diagnose: (body: DiagnosisRequest) => json<DiagnosisResult>(url('/resumes/diagnose'), 'POST', localized(body)),
   generateResume: (body: ResumeGenerateRequest) =>
     json<ResumeVersionRead>(url('/resumes/generate'), 'POST', localized(body)),
@@ -255,8 +268,10 @@ export const api = {
     json<ResumeVersionRead>(url(`/resumes/${id(key)}`), 'PATCH', body),
   deleteResume: (key: string) => json<void>(url(`/resumes/${id(key)}`), 'DELETE'),
   exportUrl,
-  download: async (key: string, format: 'markdown' | 'pdf') =>
-    (await request(exportUrl(key, format))).blob(),
+  download: async (key: string, format: 'markdown' | 'pdf', options?: ResumeExportOptions) =>
+    (await request(exportUrl(key, format, options))).blob(),
+  exportHtml: async (key: string, options?: ResumeExportOptions): Promise<string> =>
+    (await request(exportUrl(key, 'html', options))).text(),
 
   generateQuestions: (body: InterviewGenerateRequest) =>
     json<InterviewQuestionRead[]>(url('/interviews/generate'), 'POST', localized(body)),

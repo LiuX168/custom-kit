@@ -3,6 +3,7 @@ import { CircleGauge, ClipboardCheck, FilePlus2, FileText, Info, Target } from '
 import { allPages, api } from '../api/client'
 import type { CandidateProfileRead, DiagnosisRequest, DiagnosisResult, ResumeVersionRead } from '../api/types'
 import { CandidateProfilePanel } from '../components/CandidateProfilePanel'
+import { ResumeExemplarsPanel } from '../components/ResumeExemplarsPanel'
 import { ResumeViewer } from '../components/ResumeViewer'
 import { dateTime, Empty, ErrorNotice, Heading, LoadState, ModelOption, PanelTitle, providerField, Tags, textField } from '../components/ui'
 import { useAction, useLoad } from '../hooks'
@@ -85,6 +86,9 @@ function Tailor({ profile, savingProfile, onCreate }: {
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
     generate.run(async () => {
+      const template = textField(fields, 'template')
+      const density = textField(fields, 'density')
+      const useLLM = fields.has('use_llm')
       const llmProvider = providerField(fields)
       const name = textField(fields, 'candidate_name')
       const contact = textField(fields, 'contact_line')
@@ -94,8 +98,11 @@ function Tailor({ profile, savingProfile, onCreate }: {
         // Only omitted overrides inherit saved values, including while the profile is loading.
         ...(name || profile?.full_name === '' ? { candidate_name: name || copy.candidate } : {}),
         ...(contact || profile?.contact_line === '' ? { contact_line: contact } : {}),
-        use_llm: fields.has('use_llm'),
+        ...(template === 'latex' || template === 'modern' ? { template } : {}),
+        ...(density === 'compact' ? { density } : {}),
+        use_llm: useLLM,
         ...(llmProvider ? { llm_provider: llmProvider } : {}),
+        ...(useLLM && { review_pass: fields.has('review_pass'), include_exemplars: fields.has('include_exemplars') }),
       })
       onCreate(resume)
     })
@@ -148,7 +155,27 @@ function Tailor({ profile, savingProfile, onCreate }: {
             <input name="contact_line" maxLength={300} placeholder={profile?.contact_line || copy.contactHint} />
           </label>
           {(profile?.full_name || profile?.contact_line) && <p className="help">{copy.profileHint}</p>}
-          <ModelOption>{copy.llm}</ModelOption>
+          <div className="field-row">
+            <label className="field">{copy.template}
+              <select name="template" defaultValue="classic">
+                {Object.entries(copy.templates).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              </select>
+            </label>
+            <label className="field">{copy.density}
+              <select name="density" defaultValue="standard">
+                <option value="standard">{copy.standard}</option>
+                <option value="compact">{copy.compactPage}</option>
+              </select>
+            </label>
+          </div>
+          <ModelOption options={<>
+            <label className="check">
+              <input type="checkbox" name="include_exemplars" defaultChecked />{copy.exemplars}
+            </label>
+            <label className="check">
+              <input type="checkbox" name="review_pass" />{copy.reviewPass}
+            </label>
+          </>}>{copy.llm}</ModelOption>
           <ErrorNotice error={generate.error} />
           <button className="btn primary self-start" disabled={!target || busy || savingProfile}>
             <FilePlus2 size={16} />{generate.busy ? common.generating : copy.generate}
@@ -186,6 +213,7 @@ export function Resumes() {
         <a href="#evidence" className="btn">{copy.review}</a>
       </Heading>
       <CandidateProfilePanel resource={profile} save={saveProfile} />
+      <ResumeExemplarsPanel />
       <Tailor profile={profile.data} savingProfile={saveProfile.busy} onCreate={created} />
       <div ref={saved} className="grid scroll-mt-20 items-start gap-5 lg:scroll-mt-5 min-[1120px]:grid-cols-[265px_minmax(0,1fr)]">
         <section className="panel stack xl:p-4">

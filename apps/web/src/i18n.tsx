@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import type { InterviewCategory, Locale } from './api/types'
+import type { InterviewCategory, Locale, ResumeTemplateName, SkillAlignmentItem } from './api/types'
 
 const storageKey = 'custom-kit-locale'
 let sessionLocale: Locale | undefined
@@ -27,6 +27,10 @@ function dictionary(zh: boolean) {
   const roles = {
     sdet: '测试开发', backend: '后端开发', frontend: '前端开发',
     fullstack: '全栈开发', ai_engineer: 'AI 工程师',
+  }
+  const exemplarRoles = {
+    ai_engineer: msg(roles.ai_engineer, 'AI engineer'), sdet: msg(roles.sdet, 'SDET'),
+    backend: msg(roles.backend, 'Backend developer'), fullstack: msg(roles.fullstack, 'Full-stack developer'),
   }
   function roleLabel(key: string, choices: string[]) {
     const name = label(roles, key)
@@ -339,6 +343,28 @@ function dictionary(zh: boolean) {
       save: msg('保存档案', 'Save profile'), saved: msg('档案已保存', 'Profile saved'),
       unsaved: msg('有未保存的更改', 'Unsaved changes'),
     },
+    exemplars: {
+      title: msg('标杆简历参考库', 'Style exemplar bank'),
+      hint: msg('标杆只用于参考写作风格。简历中的经历和数据仍来自已放行的证据。',
+        'Exemplars guide the writing style. Your approved evidence supplies the facts and metrics.'),
+      filter: msg('按岗位筛选标杆', 'Filter exemplars by role'), all: msg('全部', 'All'),
+      roles: exemplarRoles, roleName: (key: string) => label(exemplarRoles, key),
+      builtin: msg('内置标杆', 'Built-in exemplar'), enabled: msg('启用', 'Enabled'),
+      enabledFor: (name: string) => msg(`启用「${name}」`, `Enabled for ${name}`),
+      empty: msg('暂无符合条件的标杆简历。', 'No exemplars match this filter.'),
+      notes: msg('写作风格', 'Style notes'), patterns: msg('要点句式', 'Bullet patterns'),
+      tips: msg('分节建议', 'Section tips'),
+      import: msg('导入标杆简历', 'Import exemplar'), importing: msg('导入中…', 'Importing…'),
+      name: msg('标杆名称', 'Exemplar title'), role: msg('标杆岗位类别', 'Exemplar role category'),
+      anyRole: msg('不限岗位', 'Any role'), source: msg('导入方式', 'Import source'),
+      paste: msg('粘贴文本', 'Paste text'), github: msg('GitHub 链接', 'GitHub URL'),
+      text: msg('已脱敏的简历文本', 'Anonymized resume text'),
+      textHint: msg('请先移除姓名、联系方式和其他敏感信息。', 'Remove names, contact details and other sensitive information first.'),
+      url: msg('公开 GitHub 链接', 'Public GitHub URL'),
+      urlHint: msg('请使用 github.com 或 raw.githubusercontent.com 的公开 HTTPS 文件链接。',
+        'Use a public HTTPS file URL on github.com or raw.githubusercontent.com.'),
+      llm: msg('用推理模型提炼写作风格', 'Extract writing patterns with the reasoning model'),
+    },
     resume: {
       description: msg('评估岗位匹配度，用已放行的证据生成定制简历。', 'Check your fit and create a version backed by approved evidence.'),
       review: msg('审核证据', 'Review evidence'), diagnosis: msg('岗位匹配诊断', 'Role-fit diagnosis'),
@@ -357,6 +383,20 @@ function dictionary(zh: boolean) {
       candidate: msg('候选人', 'Candidate'), contact: msg('联系方式', 'Contact line'),
       contactHint: msg('邮箱 · 作品集', 'Email · Portfolio'),
       profileHint: msg('姓名和联系方式留空时，沿用已保存的档案信息。', 'Leave the name or contact line blank to use the saved profile value.'),
+      template: msg('简历模板', 'Template'), density: msg('排版密度', 'Density'),
+      templates: {
+        classic: msg('大厂经典风', 'Classic'), latex: msg('硅谷极客风', 'LaTeX'), modern: msg('现代架构师风', 'Modern'),
+      } satisfies Record<ResumeTemplateName, string>,
+      standard: msg('标准', 'Standard'), compact: msg('紧凑', 'Compact'),
+      compactPage: msg('紧凑一页', 'Compact (one page)'),
+      exemplars: msg('参考同岗位标杆简历的写法', 'Use style exemplars for this role'),
+      reviewPass: msg('增加一轮面试官审稿与精修', 'Add an interviewer review and revision'),
+      reviewTitle: msg('面试官审稿建议 & 岗位四态对齐', 'Reviewer notes & role alignment'),
+      reviewNotes: msg('审稿建议', 'Reviewer notes'), alignment: msg('岗位四态对齐', 'Skill alignment'),
+      alignmentStatus: {
+        met: msg('已匹配', 'Met'), under_sold: msg('体现不足', 'Under-sold'),
+        mislabeled: msg('表述不准', 'Mislabeled'), gap: msg('技能缺口', 'Gap'),
+      } satisfies Record<SkillAlignmentItem['status'], string>,
       summary: msg('个人优势', 'Summary'), skills: msg('核心技能', 'Skills'),
       work: msg('工作经历', 'Work Experience'), projects: msg('项目经历', 'Projects'),
       education: msg('教育背景', 'Education'),
@@ -366,13 +406,17 @@ function dictionary(zh: boolean) {
       skillCategory: msg('技能分类', 'Skill category'), skillSeparator: msg('：', ':'),
       skillHint: msg('用逗号分隔技能', 'Separate skills with commas'),
       projectTitle: msg('项目名称', 'Project title'), projectRole: msg('角色或背景', 'Role or context'),
-      projectPeriod: msg('项目时间', 'Project dates'),
+      projectPeriod: msg('项目时间', 'Project dates'), projectSummary: msg('项目背景', 'Project summary'),
+      projectStack: msg('项目技术栈', 'Project tech stack'),
       bullet: (n: number) => msg(`要点 ${n}`, `Bullet ${n}`),
       llm: msg('将已放行的内容提供给推理模型', 'Share approved facts with the reasoning model'),
       generate: msg('生成简历', 'Generate resume'), saved: msg('已保存的简历', 'Saved resumes'),
       empty: msg('保存的简历版本会显示在这里。', 'Your saved versions will appear here.'),
       evidence: msg('证据', 'Evidence'), view: msg('简历视图', 'Resume view'),
       sources: msg('查看证据来源', 'With sources'), html: msg('HTML 预览', 'HTML preview'),
+      a4: msg('A4 排版预览', 'A4 preview'),
+      emptyPreview: msg('导出内容为空，请重试。', 'The preview is empty. Please retry.'),
+      actualSize: msg('查看原尺寸（1:1）', 'Actual size (1:1)'), fitWidth: msg('适应宽度', 'Fit to width'),
       preparing: msg('正在准备文件…', 'Preparing file…'),
       practice: msg('用此版本练习面试', 'Practice with this version'),
     },

@@ -77,7 +77,10 @@ export function mockApi(overrides: Record<string, Handler> = {}) {
     'GET /evidence/e1/metric-prompts': () => [],
     'GET /privacy/rules': () => [],
     'GET /resumes/profile': () => candidateProfile,
+    'GET /resumes/exemplars': () => [],
     'GET /resumes': () => [resume],
+    'GET /resumes/r1/export': () =>
+      new Response('<!doctype html><html><body>Casey</body></html>', { headers: { 'Content-Type': 'text/html' } }),
     'GET /interviews': () => [question],
     ...overrides,
   }

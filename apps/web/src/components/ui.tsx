@@ -153,7 +153,7 @@ export function CloudProviderSelect({ value, onChange, name, disabled }: {
   )
 }
 
-export function ModelOption({ children }: { children: ReactNode }) {
+export function ModelOption({ children, options }: { children: ReactNode; options?: ReactNode }) {
   const { t } = useI18n()
   const [enabled, setEnabled] = useState(false)
   return (
@@ -162,7 +162,10 @@ export function ModelOption({ children }: { children: ReactNode }) {
         <input type="checkbox" name="use_llm" checked={enabled} onChange={e => setEnabled(e.target.checked)} />
         <span>{t.common.useLLM} <span className="font-normal text-muted">· {children}</span></span>
       </label>
-      {enabled && <div className="pl-6"><CloudProviderSelect name="llm_provider" /></div>}
+      {enabled && <div className="stack gap-2 pl-6">
+        <CloudProviderSelect name="llm_provider" />
+        {options}
+      </div>}
     </div>
   )
 }

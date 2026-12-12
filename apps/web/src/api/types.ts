@@ -364,6 +364,47 @@ export interface CandidateProfileRead extends Required<CandidateProfileUpdate> {
   work_experience: Required<WorkExperienceItem>[]
 }
 
+export type ResumeTemplateName = 'classic' | 'latex' | 'modern'
+export type ResumeDensity = 'standard' | 'compact'
+
+export interface SkillAlignmentItem {
+  skill: string
+  status: 'met' | 'under_sold' | 'mislabeled' | 'gap'
+  note?: string
+}
+
+export interface ResumeExemplarRead {
+  id: string
+  title: string
+  role_category: string
+  source_url: string | null
+  style_notes: string
+  bullet_patterns: string[]
+  section_tips: string[]
+  enabled: boolean
+  is_builtin: boolean
+  created_at: string | null
+  updated_at: string | null
+}
+
+export interface ResumeExemplarImportRequest extends Localized {
+  title: string
+  role_category?: string
+  raw_text?: string
+  source_url?: string | null
+  use_llm?: boolean
+  llm_provider?: CloudProviderName
+}
+
+export interface ResumeExemplarUpdate {
+  title?: string
+  role_category?: string
+  style_notes?: string
+  bullet_patterns?: string[]
+  section_tips?: string[]
+  enabled?: boolean
+}
+
 export interface ResumeGenerateRequest extends Localized {
   name: string
   target_jd_id?: string | null
@@ -371,6 +412,10 @@ export interface ResumeGenerateRequest extends Localized {
   evidence_ids?: string[] | null
   candidate_name?: string
   contact_line?: string
+  template?: ResumeTemplateName
+  density?: ResumeDensity
+  review_pass?: boolean
+  include_exemplars?: boolean
   use_llm?: boolean
   llm_provider?: CloudProviderName
 }
@@ -395,10 +440,16 @@ export interface ResumeProject {
   title: string
   role_or_context?: string
   period?: string
+  summary?: string
+  tech_stack?: string[]
   bullets: ResumeBullet[]
 }
 
 export interface StructuredResumePayload extends Localized {
+  template?: ResumeTemplateName
+  density?: ResumeDensity
+  review_notes?: string[]
+  alignment_map?: SkillAlignmentItem[]
   candidate_name: string
   contact_line: string
   location?: string
