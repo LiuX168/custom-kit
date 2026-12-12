@@ -237,6 +237,20 @@ async def parse_jd(
     return merged, True
 
 
+def aggregate_capabilities(skills: Sequence[str], *, lang: Language = "en") -> dict[str, list[str]]:
+    """Group skills by JD dimension, preserving priority and unfamiliar tools."""
+    labels = {
+        skill: dimension.zh if lang == "zh" else dimension.en
+        for dimension in _CAPABILITIES.values()
+        for skill in dimension.skills
+    }
+    other = "其他技能" if lang == "zh" else "Other skills"
+    groups: dict[str, list[str]] = {}
+    for skill in clean_skills(skills):
+        groups.setdefault(labels.get(skill, other), []).append(skill)
+    return groups
+
+
 def aggregate_jd_profile(
     jds: Sequence[JDRead],
     *,

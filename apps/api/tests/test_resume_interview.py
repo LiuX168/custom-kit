@@ -270,10 +270,17 @@ async def test_provider_allowlist_and_grounded_fallback(client: TestClient) -> N
             "Local name",
             "private@example.org",
             "private edit",
-            "Local title",
         ):
             assert secret not in prompt
         data = json.loads(request.messages[-1].content)
+        if request.task_name == "resume_tailor":
+            assert data["target_title"] == "Local title"
+            assert data["target_skills"] == ["Python", "Kafka"]
+            assert data["matched_skills"] == ["Python"]
+            assert data["missing_skills"] == ["Kafka"]
+            assert data["capabilities"] == {"Backend & Distributed Systems": ["Python", "Kafka"]}
+        else:
+            assert "Local title" not in prompt
         assert data["evidence"] == [
             card.model_dump(include={"id", "title", "sanitized_summary", "tech_stack", "metrics"})
         ]

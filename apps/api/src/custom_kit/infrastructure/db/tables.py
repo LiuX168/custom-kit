@@ -58,6 +58,22 @@ class PrivacyRuleTable(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
 
+class CandidateProfileTable(TimestampMixin, Base):
+    """Local contact and career details used when creating a new resume version."""
+
+    __tablename__ = "candidate_profiles"
+
+    profile_key: Mapped[str] = mapped_column(String(32), primary_key=True, default="default")
+    full_name: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    headline: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    contact_line: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    location: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+    education: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)
+    work_experience: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, nullable=False, default=list
+    )
+
+
 class ResumeVersionTable(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """JD-tailored resume versions with traceable bullet-to-evidence mappings."""
 

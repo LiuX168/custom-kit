@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session
 
 from custom_kit.core.config import Settings, get_settings
 from custom_kit.domain.resume import (
+    CandidateProfileRead,
+    CandidateProfileUpdate,
     DiagnosisRequest,
     DiagnosisResult,
     ResumeExportFormat,
@@ -23,6 +25,23 @@ _MEDIA = {"html": "text/html", "pdf": "application/pdf", "markdown": "text/markd
 
 def get_resume_service(db: Annotated[Session, Depends(get_db)]) -> ResumeService:
     return ResumeService(db)
+
+
+@router.get("/profile", response_model=CandidateProfileRead)
+def get_profile(
+    service: Annotated[ResumeService, Depends(get_resume_service)],
+) -> CandidateProfileRead:
+    """Return this device's profile, or an empty form before the first save."""
+    return service.get_profile()
+
+
+@router.put("/profile", response_model=CandidateProfileRead)
+def update_profile(
+    payload: CandidateProfileUpdate,
+    service: Annotated[ResumeService, Depends(get_resume_service)],
+) -> CandidateProfileRead:
+    """Replace the local candidate profile for future resume versions."""
+    return service.update_profile(payload)
 
 
 @router.post("/diagnose", response_model=DiagnosisResult)

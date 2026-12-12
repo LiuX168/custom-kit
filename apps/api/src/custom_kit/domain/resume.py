@@ -3,12 +3,53 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic.json_schema import SkipJsonSchema
 
 from custom_kit.domain.llm import CloudProviderName
 from custom_kit.domain.models import Language, ResumeBullet
 
 ResumeExportFormat = Literal["html", "pdf", "markdown"]
+
+
+class EducationItem(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    school: str = Field(min_length=1)
+    degree: str = ""
+    major: str = ""
+    period: str = ""
+    highlights: list[str] = Field(default_factory=list)
+
+    @field_validator("highlights")
+    @classmethod
+    def omit_blank_lines(cls, highlights: list[str]) -> list[str]:
+        return [line for line in highlights if line]
+
+
+class WorkExperienceItem(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    company: str = Field(min_length=1)
+    role: str = Field(min_length=1)
+    period: str = ""
+    location: str = ""
+    summary: str = ""
+
+
+class CandidateProfileUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    full_name: str = Field(default="", max_length=120)
+    headline: str = Field(default="", max_length=200)
+    contact_line: str = Field(default="", max_length=300)
+    location: str = Field(default="", max_length=100)
+    education: list[EducationItem] = Field(default_factory=list)
+    work_experience: list[WorkExperienceItem] = Field(default_factory=list)
+
+
+class CandidateProfileRead(CandidateProfileUpdate):
+    model_config = ConfigDict(from_attributes=True)
 
 
 class DiagnosisRequest(BaseModel):
@@ -33,24 +74,65 @@ class ResumeSection(BaseModel):
     bullets: list[ResumeBullet] = Field(min_length=1)
 
 
+class SkillGroup(BaseModel):
+    category: str
+    skills: list[str]
+
+
+class ResumeProject(BaseModel):
+    title: str
+    role_or_context: str = ""
+    period: str = ""
+    bullets: list[ResumeBullet] = Field(min_length=1)
+
+
+class ResumeLLMProposal(BaseModel):
+    """Only the parts of a resume that a reasoning provider may propose."""
+
+    summary: str = ""
+    skill_groups: list[SkillGroup] = Field(default_factory=list)
+    projects: list[ResumeProject] = Field(default_factory=list)
+    # Accept old excerpt-only responses without asking providers to emit both formats.
+    sections: SkipJsonSchema[list[ResumeSection]] = Field(default_factory=list, exclude=True)
+
+
 class StructuredResumePayload(BaseModel):
     lang: Language = "en"
     candidate_name: str = "Candidate"
     contact_line: str = ""
+    location: str = ""
     target_title: str
     summary: str
     skills: list[str] = Field(default_factory=list)
+    skill_groups: list[SkillGroup] = Field(default_factory=list)
+    work_experience: list[WorkExperienceItem] = Field(default_factory=list)
+    projects: list[ResumeProject] = Field(default_factory=list)
+    education: list[EducationItem] = Field(default_factory=list)
     sections: list[ResumeSection] = Field(default_factory=list)
     matched_skills: list[str] = Field(default_factory=list)
     missing_skills: list[str] = Field(default_factory=list)
     used_evidence_ids: list[str] = Field(default_factory=list)
+
+    def sync_sections(self) -> None:
+        """Expose the project bullets in their display order to legacy readers."""
+        if self.projects:
+            self.sections = [
+                ResumeSection(
+                    heading="项目经历" if self.lang == "zh" else "Projects",
+                    bullets=[bullet for project in self.projects for bullet in project.bullets],
+                )
+            ]
+
+    def bullet_groups(self) -> list[ResumeSection | ResumeProject]:
+        """Include both representations, even when they disagree on an incoming edit."""
+        return [*self.sections, *self.projects]
 
     def linked_evidence_ids(self) -> list[str]:
         """Derive provenance from the bullets, independent of editable summary fields."""
         return list(
             dict.fromkeys(
                 evidence_id
-                for section in self.sections
+                for section in self.bullet_groups()
                 for bullet in section.bullets
                 for evidence_id in bullet.evidence_ids
             )

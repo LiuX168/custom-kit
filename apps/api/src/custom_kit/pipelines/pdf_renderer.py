@@ -11,41 +11,79 @@ from string import Template
 from custom_kit.core.exceptions import PDFRenderError
 from custom_kit.domain.models import Language
 from custom_kit.domain.resume import StructuredResumePayload
+from custom_kit.pipelines.resume_layout import (
+    ResumeEntry,
+    experience_sections,
+    join_details,
+    skill_rows,
+)
 
 # The source tree lives under apps/api. Compose mounts templates directly under /app.
 _API_ROOT = Path(__file__).resolve().parents[3]
 _ROOT = _API_ROOT.parent.parent if _API_ROOT.parent.name == "apps" else _API_ROOT
 _TEMPLATE = _ROOT / "templates" / "ats_single_column.html"
 _FALLBACK = """<!doctype html>
-<html lang="$lang"><head><meta charset="utf-8"><title>$candidate_name - $target_title</title>
-<style>@page { size: A4; margin: 14mm 16mm; } body { font: 11pt/1.45 sans-serif; }</style>
-</head><body><h1>$candidate_name</h1><p>$target_title</p>
-$contact $summary $skills $sections</body></html>"""
+<html lang="$lang"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>$candidate_name - $target_title</title>
+<style>@page { size: A4; margin: 14mm 16mm; }
+body { font: 10.5pt/1.45 Arial, Helvetica, "Microsoft YaHei", "PingFang SC", sans-serif; }
+h2 { border-bottom: 1px solid; } h2, h3 { break-after: avoid; }
+header, article, li { break-inside: avoid; }</style>
+</head><body><header><h1>$candidate_name</h1><p>$target_title</p>$contact</header>
+$summary $skills $sections</body></html>"""
+
+
+def _entry_html(entry: ResumeEntry) -> str:
+    parts = ["<article>"]
+    if entry.title or entry.details:
+        details = f" <span>· {escape(entry.details)}</span>" if entry.details else ""
+        parts.append(f"<h3>{escape(entry.title)}{details}</h3>")
+    if entry.summary:
+        parts.append(f"<p>{escape(entry.summary)}</p>")
+    if entry.bullets:
+        items = "".join(f"<li>{escape(line)}</li>" for line in entry.bullets)
+        parts.append(f"<ul>{items}</ul>")
+    parts.append("</article>")
+    return "".join(parts)
+
+
+def _section_html(heading: str, body: str) -> str:
+    return f"<section><h2>{escape(heading)}</h2>{body}</section>" if body else ""
 
 
 def render_resume_html(
-    payload: StructuredResumePayload, template_path: Path | None = None, *, lang: Language = "en"
+    payload: StructuredResumePayload,
+    template_path: Path | None = None,
+    *,
+    lang: Language | None = None,
 ) -> str:
     """Substitute only escaped text and locally constructed markup, in a single pass."""
     try:
         source = (template_path or _TEMPLATE).read_text(encoding="utf-8")
     except FileNotFoundError:
         source = _FALLBACK
-    sections = []
-    for section in payload.sections:
-        bullets = "".join(f"<li>{escape(bullet.text)}</li>" for bullet in section.bullets)
-        sections.append(f"<section><h2>{escape(section.heading)}</h2><ul>{bullets}</ul></section>")
-    skills_heading = "核心技能" if lang == "zh" else "Skills"
-    skills = ("、" if lang == "zh" else ", ").join(payload.skills)
+    lang = lang or payload.lang
+    zh = lang == "zh"
+    contact = join_details(payload.contact_line, payload.location)
+    summary = f"<p>{escape(payload.summary)}</p>" if payload.summary else ""
+    skills = "".join(
+        f'<p class="skill"><strong>{escape(label)}</strong>{escape(value)}</p>'
+        if label
+        else f"<p>{escape(value)}</p>"
+        for label, value in skill_rows(payload, lang)
+    )
+    sections = [
+        _section_html(heading, "".join(_entry_html(entry) for entry in entries))
+        for heading, entries in experience_sections(payload, lang)
+    ]
     return Template(source).substitute(
-        lang="zh-CN" if lang == "zh" else "en",
+        lang="zh-CN" if zh else "en",
         candidate_name=escape(payload.candidate_name),
         target_title=escape(payload.target_title),
-        contact=f'<p class="contact">{escape(payload.contact_line)}</p>'
-        if payload.contact_line
-        else "",
-        summary=f'<p class="summary">{escape(payload.summary)}</p>' if payload.summary else "",
-        skills=f"<h2>{skills_heading}</h2><p>{escape(skills)}</p>" if skills else "",
+        contact=f'<p class="contact">{escape(contact)}</p>' if contact else "",
+        summary=_section_html("个人优势" if zh else "Summary", summary),
+        skills=_section_html("核心技能" if zh else "Skills", skills),
         sections="\n".join(sections),
     )
 

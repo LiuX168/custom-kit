@@ -11,7 +11,10 @@ from custom_kit.core.exceptions import (
 from custom_kit.domain.evidence import EvidenceRead
 from custom_kit.domain.llm import LLMRequest, LLMResponse
 from custom_kit.domain.models import PrivacyApprovalStatus
+from custom_kit.domain.privacy import RedactionRuleInput
 from custom_kit.domain.resume import (
+    CandidateProfileRead,
+    CandidateProfileUpdate,
     DiagnosisRequest,
     DiagnosisResult,
     ResumeExportFormat,
@@ -26,8 +29,30 @@ from custom_kit.pipelines import pdf_renderer, resume_engine
 from custom_kit.pipelines.jd_analyzer import extract_jd_signals
 from custom_kit.repositories.evidence import EvidenceRepository
 from custom_kit.repositories.llm_audit import LLMAuditRepository
+from custom_kit.repositories.privacy_rule import PrivacyRuleRepository
 from custom_kit.repositories.resume import ResumeRepository
 from custom_kit.services.job_description import JobDescriptionService
+
+
+def _sync_project_edits(payload: StructuredResumePayload, record: ResumeVersionTable) -> None:
+    """Resolve one-sided edits without overwriting a change made by a legacy viewer."""
+    if not payload.projects:
+        return
+    legacy = [bullet for section in payload.sections for bullet in section.bullets]
+    current = [bullet for project in payload.projects for bullet in project.bullets]
+    if legacy and legacy != current:
+        previous = StructuredResumePayload.model_validate(record.structured_payload)
+        if payload.sections != previous.sections:
+            if payload.projects != previous.projects:
+                raise ValidationFailedError("Conflicting edits to project and section bullets.")
+            if len(payload.projects) > 1 and len(legacy) != len(current):
+                raise ValidationFailedError("Add or remove bullets in their respective projects.")
+            offset = 0
+            for project in payload.projects:
+                size = len(legacy) if len(payload.projects) == 1 else len(project.bullets)
+                project.bullets = legacy[offset : offset + size]
+                offset += size
+    payload.sync_sections()
 
 
 class ResumeService:
@@ -36,6 +61,14 @@ class ResumeService:
         self._evidence = EvidenceRepository(session)
         self._jobs = JobDescriptionService(session)
         self._audit = LLMAuditRepository(session)
+        self._privacy = PrivacyRuleRepository(session)
+
+    def get_profile(self) -> CandidateProfileRead:
+        record = self._repo.get_profile()
+        return CandidateProfileRead.model_validate(record) if record else CandidateProfileRead()
+
+    def update_profile(self, payload: CandidateProfileUpdate) -> CandidateProfileRead:
+        return CandidateProfileRead.model_validate(self._repo.save_profile(payload))
 
     def _target(self, jd_id: str | None, role_category: str | None) -> tuple[str, list[str]]:
         if jd_id is not None:
@@ -96,20 +129,31 @@ class ResumeService:
     ) -> ResumeVersionRead:
         title, skills = self._target(payload.target_jd_id, payload.role_category)
         cards, _ = self._approved_evidence(payload.evidence_ids)
-        if payload.use_llm and router is None:
-            router = HybridLLMRouter.from_settings(
-                settings,
-                audit_hook=self._record_audit,
-                cloud_provider=payload.llm_provider,
-            )
+        profile = self.get_profile()
+        rules = []
+        if payload.use_llm:
+            rules = [
+                RedactionRuleInput.model_validate(rule, from_attributes=True)
+                for rule in self._privacy.list_rules(enabled_only=True)
+            ]
+            if router is None:
+                router = HybridLLMRouter.from_settings(
+                    settings,
+                    audit_hook=self._record_audit,
+                    cloud_provider=payload.llm_provider,
+                )
         structured, markdown, score = await resume_engine.generate_tailored_resume(
             target_title=title,
             target_skills=skills,
             approved_evidence=cards,
-            candidate_name="候选人"
-            if payload.lang == "zh" and "candidate_name" not in payload.model_fields_set
-            else payload.candidate_name,
-            contact_line=payload.contact_line,
+            profile=profile,
+            candidate_name=payload.candidate_name
+            if "candidate_name" in payload.model_fields_set
+            else None,
+            contact_line=payload.contact_line
+            if "contact_line" in payload.model_fields_set
+            else None,
+            privacy_rules=rules,
             router=router,
             use_llm=payload.use_llm,
             lang=payload.lang,
@@ -142,11 +186,16 @@ class ResumeService:
         record = self._get_record(resume_id)
         structured = payload.structured_payload
         if structured is not None:
+            # Validate both incoming representations before synchronizing either one.
             cards = self.get_linked_evidence(structured)
-            record.structured_payload = {
-                **structured.model_dump(),
-                "used_evidence_ids": [card.id for card in cards],
-            }
+            _sync_project_edits(structured, record)
+            structured.used_evidence_ids = structured.linked_evidence_ids()
+            if len(structured.used_evidence_ids) != len(cards):
+                # A removed project must no longer be able to support summary metrics.
+                violations = resume_engine.validate_resume_traceability(structured, cards)
+                if violations:
+                    raise ValidationFailedError(" ".join(violations))
+            record.structured_payload = structured.model_dump()
             if payload.content_markdown is None:
                 record.content_markdown = resume_engine.render_resume_markdown(
                     structured, lang=structured.lang

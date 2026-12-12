@@ -208,7 +208,7 @@ async def generate_interview_questions(
                 "evidence_ids": bullet.evidence_ids,
                 "text": reviewed_bullet_text(bullet, cards, lang),
             }
-            for section in resume_payload.sections
+            for section in resume_payload.projects or resume_payload.sections
             for bullet in section.bullets
             if bullet.evidence_ids and all(key in cards for key in bullet.evidence_ids)
         ]

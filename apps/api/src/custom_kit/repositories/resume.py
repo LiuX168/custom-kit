@@ -3,13 +3,24 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from custom_kit.domain.resume import StructuredResumePayload
-from custom_kit.infrastructure.db.tables import ResumeVersionTable
+from custom_kit.domain.resume import CandidateProfileUpdate, StructuredResumePayload
+from custom_kit.infrastructure.db.tables import CandidateProfileTable, ResumeVersionTable
 
 
 class ResumeRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
+
+    def get_profile(self) -> CandidateProfileTable | None:
+        return self._session.get(CandidateProfileTable, "default")
+
+    def save_profile(self, payload: CandidateProfileUpdate) -> CandidateProfileTable:
+        record = self._session.merge(
+            CandidateProfileTable(profile_key="default", **payload.model_dump())
+        )
+        self._session.commit()
+        self._session.refresh(record)
+        return record
 
     def create(
         self,
