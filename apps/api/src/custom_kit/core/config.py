@@ -4,8 +4,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from custom_kit.domain.llm import OpenAIApiMode, ReasoningEffort
 
 # Resolve repository root `.env` when running from `apps/api`, repo root, or Docker `/app`.
 _API_ROOT = Path(__file__).resolve().parents[3]
@@ -62,13 +64,24 @@ class Settings(BaseSettings):
     # Named cloud provider profiles (fill API keys in `.env`; leave blank when unused)
     deepseek_api_key: str = ""
     deepseek_base_url: str = "https://api.deepseek.com/v1"
-    deepseek_model: str = "deepseek-chat"
+    deepseek_model: str = "deepseek-flash"
+    deepseek_reasoning_effort: ReasoningEffort | None = None
 
     openai_api_key: str = ""
     openai_base_url: str = "https://api.openai.com/v1"
-    openai_model: str = "gpt-4o-mini"
+    openai_model: str = "gpt-5.4-mini"
+    openai_api_mode: OpenAIApiMode = "responses"
+    openai_reasoning_effort: ReasoningEffort | None = "medium"
 
     llm_timeout_seconds: float = 60.0
+
+    @field_validator("openai_reasoning_effort", "deepseek_reasoning_effort", mode="before")
+    @classmethod
+    def normalize_effort(cls, value: object) -> object:
+        """A blank setting leaves effort up to the provider. 'none' is an explicit choice."""
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
 
 
 @lru_cache(maxsize=1)

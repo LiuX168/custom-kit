@@ -2,7 +2,7 @@
 
 from pydantic import BaseModel, Field
 
-from custom_kit.domain.llm import CloudProviderName
+from custom_kit.domain.llm import CloudLLMOptions
 from custom_kit.domain.models import JDRead, Language
 
 
@@ -16,9 +16,8 @@ class JDParsedOutput(BaseModel):
     responsibilities: list[str] = Field(default_factory=list)
 
 
-class JDParseRequest(BaseModel):
+class JDParseRequest(CloudLLMOptions):
     use_llm: bool = True
-    llm_provider: CloudProviderName | None = None
 
 
 class JDParseResult(BaseModel):
@@ -54,13 +53,12 @@ class RoleProfileResponse(BaseModel):
     tags_distribution: dict[str, int]
 
 
-class JDBatchParseRequest(BaseModel):
+class JDBatchParseRequest(CloudLLMOptions):
     jd_ids: list[str] | None = None
     role_category: str | None = None
     location: str | None = None
     only_unparsed: bool = False
     use_llm: bool = False
-    llm_provider: CloudProviderName | None = None
     lang: Language = "en"
 
 

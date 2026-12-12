@@ -189,6 +189,34 @@ def test_discovery_api_lifecycle_stream_and_draft_promotion(
     assert refreshed["draft_cards"][0]["saved_evidence_id"] == ev["id"]
 
 
+def test_discovery_model_settings_survive_reload_and_allow_partial_updates(
+    client: TestClient, tmp_path: Path
+) -> None:
+    sessions = "/api/v1/discovery/sessions"
+    created = client.post(
+        sessions,
+        json={
+            "repo_paths": [str(tmp_path)],
+            "llm_provider": "openai",
+            "llm_model": "  gpt-5.4  ",
+            "reasoning_effort": "high",
+        },
+    )
+    assert created.status_code == 201
+    url = f"{sessions}/{created.json()['id']}"
+    assert created.json()["llm_model"] == "gpt-5.4"
+    assert client.get(url).json()["reasoning_effort"] == "high"
+    updated = client.patch(url, json={"llm_model": "gpt-5.4-mini"}).json()
+    assert updated["llm_model"] == "gpt-5.4-mini" and updated["reasoning_effort"] == "high"
+    assert client.patch(url, json={"reasoning_effort": "none"}).status_code == 200
+    assert client.get(sessions).json()[0]["reasoning_effort"] == "none"
+    assert client.patch(url, json={"llm_model": "x" * 121}).status_code == 422
+    assert client.patch(url, json={"reasoning_effort": "extreme"}).status_code == 422
+    cleared = client.patch(url, json={"llm_model": None, "reasoning_effort": None}).json()
+    assert cleared["llm_model"] is None and cleared["reasoning_effort"] is None
+    assert client.get(url).json() == cleared
+
+
 async def test_discovery_command_approval_pause_resume_and_cloud_redaction(
     db_session: Session, test_settings: Settings, tmp_path: Path
 ) -> None:
@@ -268,6 +296,27 @@ async def test_discovery_command_approval_pause_resume_and_cloud_redaction(
     assert resumed.pending_approval is None
     assert resumed.messages[-1].role == "assistant"
     assert "架构分析" in resumed.messages[-1].content
+
+
+def test_local_only_session_does_not_require_a_cloud_key(
+    client: TestClient, test_settings: Settings, tmp_path: Path
+) -> None:
+    test_settings.openai_api_key = ""
+    sessions = "/api/v1/discovery/sessions"
+    session = client.post(
+        sessions,
+        json={
+            "repo_paths": [str(tmp_path)],
+            "privacy_mode": "local_only",
+            "llm_provider": "openai",
+            "llm_model": "gpt-5.4",
+            "reasoning_effort": "high",
+        },
+    ).json()
+    response = client.post(f"{sessions}/{session['id']}/messages", json={"message": "Explore"})
+    assert response.status_code == 200
+    audit = client.get("/api/v1/system/audit-logs").json()
+    assert audit and all(item["model"].startswith("mock-local:") for item in audit)
 
 
 async def test_discovery_local_only_routes_to_local_tier(

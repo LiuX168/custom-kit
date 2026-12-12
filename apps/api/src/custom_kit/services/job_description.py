@@ -11,7 +11,7 @@ from custom_kit.domain.jd import (
     JDParseResult,
     RoleProfileResponse,
 )
-from custom_kit.domain.llm import CloudProviderName, LLMRequest, LLMResponse
+from custom_kit.domain.llm import CloudProviderName, LLMRequest, LLMResponse, ReasoningEffort
 from custom_kit.domain.models import JDCreate, JDRead, Language
 from custom_kit.domain.privacy import RedactionRuleInput
 from custom_kit.infrastructure.db.tables import JobDescriptionTable
@@ -118,6 +118,8 @@ class JobDescriptionService:
         settings: Settings,
         use_llm: bool,
         llm_provider: CloudProviderName | None = None,
+        llm_model: str | None = None,
+        reasoning_effort: ReasoningEffort | None = None,
         router: HybridLLMRouter | None = None,
     ) -> list[tuple[JDParsedOutput, bool]]:
         if not records:
@@ -133,6 +135,8 @@ class JobDescriptionService:
                     settings,
                     audit_hook=self._record_audit,
                     cloud_provider=llm_provider,
+                    cloud_model=llm_model,
+                    reasoning_effort=reasoning_effort,
                 )
 
         results = []
@@ -161,6 +165,8 @@ class JobDescriptionService:
         settings: Settings,
         use_llm: bool = True,
         llm_provider: CloudProviderName | None = None,
+        llm_model: str | None = None,
+        reasoning_effort: ReasoningEffort | None = None,
         router: HybridLLMRouter | None = None,
     ) -> JDParseResult:
         record = self._get_record(jd_id)
@@ -169,6 +175,8 @@ class JobDescriptionService:
             settings=settings,
             use_llm=use_llm,
             llm_provider=llm_provider,
+            llm_model=llm_model,
+            reasoning_effort=reasoning_effort,
             router=router,
         )
         return JDParseResult(jd=_read(record), parsed=parsed, used_llm=used_llm)
@@ -187,6 +195,8 @@ class JobDescriptionService:
             settings=settings,
             use_llm=payload.use_llm,
             llm_provider=payload.llm_provider,
+            llm_model=payload.llm_model,
+            reasoning_effort=payload.reasoning_effort,
         )
         return JDBatchParseResult(
             processed_count=len(pending),

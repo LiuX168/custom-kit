@@ -22,3 +22,9 @@ def test_system_status_reports_db_and_privacy_posture(client: TestClient) -> Non
     assert posture["allow_cloud_for_sensitive"] is False
     assert posture["local_tier"]["is_local"] is True
     assert [item["id"] for item in posture["cloud_providers"]] == ["deepseek", "openai"]
+    assert posture["cloud_tier"]["api_mode"] == "mock"
+    assert posture["cloud_tier"]["reasoning_effort"] is None
+    deepseek, openai = posture["cloud_providers"]
+    assert deepseek["available_models"][0] == deepseek["model"]
+    assert openai["available_models"][0] == openai["model"]
+    assert openai["supported_efforts"] == ["none", "minimal", "low", "medium", "high", "xhigh"]

@@ -105,7 +105,11 @@ class ResumeService:
         rules = self._privacy_rules()
         if payload.use_llm and router is None:
             router = HybridLLMRouter.from_settings(
-                settings, audit_hook=self._record_audit, cloud_provider=payload.llm_provider
+                settings,
+                audit_hook=self._record_audit,
+                cloud_provider=payload.llm_provider,
+                cloud_model=payload.llm_model,
+                reasoning_effort=payload.reasoning_effort,
             )
         source = (
             resume_exemplars.github_source_url(payload.source_url) if payload.source_url else None
@@ -236,6 +240,8 @@ class ResumeService:
                     settings,
                     audit_hook=self._record_audit,
                     cloud_provider=payload.llm_provider,
+                    cloud_model=payload.llm_model,
+                    reasoning_effort=payload.reasoning_effort,
                 )
         structured, markdown, score = await resume_engine.generate_tailored_resume(
             target_title=title,

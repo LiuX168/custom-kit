@@ -5,6 +5,7 @@ from typing import Any
 from sqlalchemy import JSON, Boolean, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
+from custom_kit.domain.llm import CloudProviderName, ReasoningEffort
 from custom_kit.infrastructure.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 
 
@@ -153,7 +154,9 @@ class DiscoverySessionTable(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         index=True,
     )
     privacy_mode: Mapped[str] = mapped_column(String(32), nullable=False, default="cloud_direct")
-    llm_provider: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    llm_provider: Mapped[CloudProviderName | None] = mapped_column(String(32), nullable=True)
+    llm_model: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    reasoning_effort: Mapped[ReasoningEffort | None] = mapped_column(String(32), nullable=True)
     auto_approve_commands: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="idle")
     messages: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)

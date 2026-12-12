@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from custom_kit.domain.llm import CloudProviderName
+from custom_kit.domain.llm import CloudLLMOptions, CloudProviderName
 from custom_kit.domain.models import Language
 
 DiscoveryPrivacyMode = Literal["cloud_direct", "cloud_redacted", "local_only"]
@@ -48,7 +48,7 @@ class DiscoveryMessage(BaseModel):
     created_at: str = ""
 
 
-class DiscoverySessionCreate(BaseModel):
+class DiscoverySessionCreate(CloudLLMOptions):
     """Create a multi-repo codebase discovery session."""
 
     model_config = ConfigDict(str_strip_whitespace=True)
@@ -58,12 +58,11 @@ class DiscoverySessionCreate(BaseModel):
     author_filter: str | None = Field(default=None, max_length=200)
     target_jd_id: str | None = None
     privacy_mode: DiscoveryPrivacyMode = "cloud_direct"
-    llm_provider: CloudProviderName | None = None
     auto_approve_commands: bool = False
     lang: Language = "zh"
 
 
-class DiscoverySessionUpdate(BaseModel):
+class DiscoverySessionUpdate(CloudLLMOptions):
     """Update session settings between turns."""
 
     model_config = ConfigDict(str_strip_whitespace=True)
@@ -72,27 +71,24 @@ class DiscoverySessionUpdate(BaseModel):
     author_filter: str | None = Field(default=None, max_length=200)
     target_jd_id: str | None = None
     privacy_mode: DiscoveryPrivacyMode | None = None
-    llm_provider: CloudProviderName | None = None
     auto_approve_commands: bool | None = None
 
 
-class DiscoveryMessageRequest(BaseModel):
+class DiscoveryMessageRequest(CloudLLMOptions):
     """Send an interactive user prompt, steering note, or correction to the agent."""
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
     message: str = Field(min_length=1, max_length=6000)
-    llm_provider: CloudProviderName | None = None
     max_steps: int = Field(default=10, ge=1, le=20)
     lang: Language = "zh"
 
 
-class CommandApprovalRequest(BaseModel):
+class CommandApprovalRequest(CloudLLMOptions):
     """Approve or deny a pending command requested by the discovery agent."""
 
     approved: bool
     note: str | None = Field(default=None, max_length=1000)
-    llm_provider: CloudProviderName | None = None
     max_steps: int = Field(default=8, ge=1, le=20)
     lang: Language = "zh"
 
@@ -110,7 +106,7 @@ class DraftSaveRequest(BaseModel):
     lang: Language = "zh"
 
 
-class DiscoverySessionRead(BaseModel):
+class DiscoverySessionRead(CloudLLMOptions):
     """Full persisted snapshot of an interactive codebase discovery session."""
 
     model_config = ConfigDict(from_attributes=True)

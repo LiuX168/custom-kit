@@ -4,7 +4,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
 
 
 class LLMTaskTier(StrEnum):
@@ -15,6 +15,21 @@ class LLMTaskTier(StrEnum):
 
 
 CloudProviderName = Literal["deepseek", "openai", "openai_compatible", "mock"]
+OpenAIApiMode = Literal["responses", "chat_completions"]
+ReasoningEffort = Literal["none", "minimal", "low", "medium", "high", "xhigh"]
+
+
+class CloudLLMOptions(BaseModel):
+    """Optional cloud profile overrides shared by AI workflows and discovery sessions."""
+
+    llm_provider: CloudProviderName | None = None
+    llm_model: str | None = Field(default=None, max_length=120)
+    reasoning_effort: ReasoningEffort | None = None
+
+    @field_validator("llm_model")
+    @classmethod
+    def normalize_model(cls, model: str | None) -> str | None:
+        return (model or "").strip() or None
 
 
 class ToolCall(BaseModel):
@@ -23,6 +38,8 @@ class ToolCall(BaseModel):
     id: str = Field(min_length=1)
     name: str = Field(min_length=1)
     arguments: str = "{}"
+    # Only the originating adapter can replay its context. Never serialize it into a transcript.
+    _provider_context: dict[object, Any] = PrivateAttr(default_factory=dict)
 
 
 class ChatMessage(BaseModel):
@@ -52,6 +69,7 @@ class LLMRequest(BaseModel):
     tools: list[dict[str, Any]] | None = None
     temperature: float = Field(default=0.2, ge=0.0, le=2.0)
     max_tokens: int | None = Field(default=None, ge=1)
+    reasoning_effort: ReasoningEffort | None = None
     sanitized_approved: bool = Field(
         default=False,
         description="Explicitly certifies that user-sensitive payloads passed privacy redaction",

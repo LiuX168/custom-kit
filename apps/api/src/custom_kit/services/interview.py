@@ -64,6 +64,8 @@ class InterviewService:
                 settings,
                 audit_hook=self._record_audit,
                 cloud_provider=payload.llm_provider,
+                cloud_model=payload.llm_model,
+                reasoning_effort=payload.reasoning_effort,
             )
         items = await generate_interview_questions(
             resume_payload=structured,
@@ -104,6 +106,8 @@ class InterviewService:
                 settings,
                 audit_hook=self._record_audit,
                 cloud_provider=payload.llm_provider,
+                cloud_model=payload.llm_model,
+                reasoning_effort=payload.reasoning_effort,
             )
         return await evaluate_interview_answer(
             question=question,

@@ -24,7 +24,7 @@ from custom_kit.domain.discovery import (
     PendingCommandApproval,
 )
 from custom_kit.domain.evidence import EvidenceCreate, EvidenceScanResult
-from custom_kit.domain.llm import CloudProviderName, LLMRequest, LLMResponse
+from custom_kit.domain.llm import CloudLLMOptions, LLMRequest, LLMResponse
 from custom_kit.domain.models import EvidenceSourceType, JDRead
 from custom_kit.domain.privacy import RedactionRuleInput
 from custom_kit.infrastructure.db.tables import DiscoverySessionTable
@@ -60,6 +60,8 @@ def _to_read(record: DiscoverySessionTable) -> DiscoverySessionRead:
         target_jd_id=record.target_jd_id,
         privacy_mode=record.privacy_mode,
         llm_provider=record.llm_provider,
+        llm_model=record.llm_model,
+        reasoning_effort=record.reasoning_effort,
         auto_approve_commands=record.auto_approve_commands,
         status=record.status,
         messages=[DiscoveryMessage.model_validate(item) for item in record.messages],
@@ -122,6 +124,8 @@ class DiscoveryService:
             target_jd_id=payload.target_jd_id,
             privacy_mode=payload.privacy_mode,
             llm_provider=payload.llm_provider,
+            llm_model=payload.llm_model,
+            reasoning_effort=payload.reasoning_effort,
             auto_approve_commands=payload.auto_approve_commands,
             status="idle",
             messages=[],
@@ -151,8 +155,13 @@ class DiscoveryService:
             record.target_jd_id = payload.target_jd_id
         if "privacy_mode" in fields and payload.privacy_mode is not None:
             record.privacy_mode = payload.privacy_mode
-        if "llm_provider" in fields:
+        changed_provider = "llm_provider" in fields and payload.llm_provider != record.llm_provider
+        if changed_provider:
             record.llm_provider = payload.llm_provider
+        if changed_provider or "llm_model" in fields:
+            record.llm_model = payload.llm_model
+        if changed_provider or "reasoning_effort" in fields:
+            record.reasoning_effort = payload.reasoning_effort
         if "auto_approve_commands" in fields and payload.auto_approve_commands is not None:
             record.auto_approve_commands = payload.auto_approve_commands
         return _to_read(self._repo.save(record))
@@ -164,15 +173,24 @@ class DiscoveryService:
         self,
         settings: Settings,
         *,
-        provider_override: CloudProviderName | None,
+        record: DiscoverySessionTable,
+        payload: CloudLLMOptions,
         router: HybridLLMRouter | None,
     ) -> HybridLLMRouter:
         if router is not None:
             return router
+        if record.privacy_mode == "local_only":
+            return HybridLLMRouter.from_settings(settings, audit_hook=self._record_audit)
+        provider = payload.llm_provider or record.llm_provider
+        # A one-turn provider switch must not send the saved model to a different endpoint.
+        use_saved = provider == record.llm_provider
         return HybridLLMRouter.from_settings(
             settings,
             audit_hook=self._record_audit,
-            cloud_provider=provider_override,
+            cloud_provider=provider,
+            cloud_model=payload.llm_model or (record.llm_model if use_saved else None),
+            reasoning_effort=payload.reasoning_effort
+            or (record.reasoning_effort if use_saved else None),
         )
 
     def _persist_state(
@@ -198,10 +216,10 @@ class DiscoveryService:
         sandbox = RepoSandbox(list(record.repo_paths))
         privacy_mode: DiscoveryPrivacyMode = record.privacy_mode  # type: ignore[assignment]
         rules = self._rules() if privacy_mode == "cloud_redacted" else []
-        provider_choice = payload.llm_provider or record.llm_provider
         effective_router = self._build_router(
             settings,
-            provider_override=provider_choice,  # type: ignore[arg-type]
+            record=record,
+            payload=payload,
             router=router,
         )
 
@@ -291,10 +309,10 @@ class DiscoveryService:
         sandbox = RepoSandbox(list(record.repo_paths))
         privacy_mode: DiscoveryPrivacyMode = record.privacy_mode  # type: ignore[assignment]
         rules = self._rules() if privacy_mode == "cloud_redacted" else []
-        provider_choice = payload.llm_provider or record.llm_provider
         effective_router = self._build_router(
             settings,
-            provider_override=provider_choice,  # type: ignore[arg-type]
+            record=record,
+            payload=payload,
             router=router,
         )
 

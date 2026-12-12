@@ -1,7 +1,7 @@
 """Unit tests verifying Privacy Firewall routing boundaries and structured LLM outputs."""
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from custom_kit.core.config import _ROOT_ENV, Settings
 from custom_kit.core.exceptions import LLMProviderError, PrivacyViolationError
@@ -52,6 +52,24 @@ class _ParsedSkillsSchema(BaseModel):
 def test_root_env_resolves_to_repository_root() -> None:
     assert _ROOT_ENV.name == ".env"
     assert (_ROOT_ENV.parent / ".env.example").is_file()
+
+
+def test_example_matches_default_cloud_profiles(monkeypatch: pytest.MonkeyPatch) -> None:
+    defaults = {
+        "openai_api_key": "",
+        "openai_base_url": "https://api.openai.com/v1",
+        "openai_model": "gpt-5.4-mini",
+        "openai_api_mode": "responses",
+        "openai_reasoning_effort": "medium",
+        "deepseek_api_key": "",
+        "deepseek_base_url": "https://api.deepseek.com/v1",
+        "deepseek_model": "deepseek-flash",
+        "deepseek_reasoning_effort": None,
+    }
+    for field in defaults:
+        monkeypatch.delenv(f"CK_{field.upper()}", raising=False)
+    for env_file in (None, _ROOT_ENV.with_name(".env.example")):
+        assert Settings(_env_file=env_file).model_dump(include=set(defaults)) == defaults
 
 
 def test_is_local_url_detection() -> None:
@@ -170,7 +188,13 @@ def test_from_settings_resolves_deepseek_openai_and_auto() -> None:
     )
     mock_router = HybridLLMRouter.from_settings(base)
     posture = mock_router.describe_posture()
-    assert posture["cloud_tier"]["provider"] == "mock"  # type: ignore[index]
+    assert posture["cloud_tier"] == {
+        "provider": "mock",
+        "model": f"mock-cloud:{base.cloud_llm_model}",
+        "is_local": True,
+        "api_mode": "mock",
+        "reasoning_effort": None,
+    }
     profiles = posture["cloud_providers"]
     assert isinstance(profiles, list)
     assert [p["id"] for p in profiles] == ["deepseek", "openai"]
@@ -189,6 +213,8 @@ def test_from_settings_resolves_deepseek_openai_and_auto() -> None:
         "provider": "deepseek",
         "model": "deepseek-chat",
         "is_local": False,
+        "api_mode": "chat_completions",
+        "reasoning_effort": None,
     }
 
     openai_router = HybridLLMRouter.from_settings(both, cloud_provider="openai")
@@ -196,6 +222,8 @@ def test_from_settings_resolves_deepseek_openai_and_auto() -> None:
         "provider": "openai",
         "model": "gpt-4.1-mini",
         "is_local": False,
+        "api_mode": "responses",
+        "reasoning_effort": "medium",
     }
 
 
@@ -210,3 +238,92 @@ def test_from_settings_rejects_unconfigured_explicit_provider() -> None:
         HybridLLMRouter.from_settings(settings, cloud_provider="openai")
     with pytest.raises(LLMProviderError, match="CK_DEEPSEEK_API_KEY"):
         HybridLLMRouter.from_settings(settings, cloud_provider="deepseek")
+
+
+@pytest.mark.parametrize("blank", ["", "   ", "\t"])
+def test_empty_effort_env_uses_provider_default(
+    monkeypatch: pytest.MonkeyPatch, blank: str
+) -> None:
+    monkeypatch.setenv("CK_OPENAI_REASONING_EFFORT", blank)
+    monkeypatch.setenv("CK_DEEPSEEK_REASONING_EFFORT", blank)
+    settings = Settings(_env_file=None)
+    assert settings.openai_reasoning_effort is None
+    assert settings.deepseek_reasoning_effort is None
+    monkeypatch.setenv("CK_OPENAI_REASONING_EFFORT", "none")
+    assert Settings(_env_file=None).openai_reasoning_effort == "none"
+    monkeypatch.setenv("CK_OPENAI_REASONING_EFFORT", "invalid")
+    with pytest.raises(ValidationError, match="openai_reasoning_effort"):
+        Settings(_env_file=None)
+
+
+def test_request_options_do_not_modify_provider_defaults_or_expose_credentials() -> None:
+    settings = Settings(
+        _env_file=None,
+        cloud_llm_provider="auto",
+        deepseek_api_key="private-ds-key",
+        deepseek_model="deepseek-v4-pro",
+        deepseek_reasoning_effort="low",
+        openai_api_key="private-oa-key",
+        openai_base_url="https://private-proxy.example/v1",
+        openai_model="custom-model",
+        cloud_llm_api_key="private-compatible-key",
+        cloud_llm_model="proxy-model",
+    )
+    override = HybridLLMRouter.from_settings(
+        settings, cloud_provider="openai", cloud_model="  gpt-5.4  ", reasoning_effort="xhigh"
+    ).describe_posture()
+    assert override["cloud_tier"] == {
+        "provider": "openai",
+        "is_local": False,
+        "model": "gpt-5.4",
+        "api_mode": "responses",
+        "reasoning_effort": "xhigh",
+    }
+    assert "private-" not in str(override)
+    profiles = override["cloud_providers"]
+    assert isinstance(profiles, list)
+    deepseek, openai, compatible = profiles
+    assert openai == {
+        "id": "openai",
+        "label": "OpenAI",
+        "model": "custom-model",
+        "available_models": [
+            "custom-model",
+            "gpt-5.4-mini",
+            "gpt-5.4",
+            "gpt-5.4-nano",
+            "gpt-5.4-pro",
+            "gpt-5.2",
+            "gpt-4.1",
+        ],
+        "api_mode": "responses",
+        "reasoning_effort": "medium",
+        "supported_efforts": ["none", "minimal", "low", "medium", "high", "xhigh"],
+        "configured": True,
+        "is_default": True,
+    }
+    assert deepseek["available_models"] == [
+        "deepseek-v4-pro",
+        "deepseek-flash",
+        "deepseek-chat",
+        "deepseek-reasoner",
+    ]
+    assert deepseek["supported_efforts"] == ["low", "medium", "high"]
+    assert deepseek["api_mode"] == "chat_completions"
+    assert deepseek["reasoning_effort"] == "low"
+    assert compatible["available_models"] == ["proxy-model"]
+    assert compatible["api_mode"] == "chat_completions"
+    assert compatible["reasoning_effort"] is None
+    assert compatible["supported_efforts"] == []
+    assert not compatible["is_default"] and not deepseek["is_default"]
+
+    # Reusing the same settings must keep auto selection and ignore a blank model.
+    default = HybridLLMRouter.from_settings(settings, cloud_model="  ").describe_posture()
+    assert default["cloud_tier"] == {
+        "provider": "deepseek",
+        "is_local": False,
+        "model": "deepseek-v4-pro",
+        "api_mode": "chat_completions",
+        "reasoning_effort": "low",
+    }
+    assert settings.openai_model == "custom-model" and settings.openai_reasoning_effort == "medium"

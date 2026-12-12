@@ -6,7 +6,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.json_schema import SkipJsonSchema
 
-from custom_kit.domain.llm import CloudProviderName
+from custom_kit.domain.llm import CloudLLMOptions
 from custom_kit.domain.models import Language, ResumeBullet
 
 ResumeExportFormat = Literal["html", "pdf", "markdown"]
@@ -35,7 +35,7 @@ class ResumeExemplarRead(ResumeExemplarStyle):
     updated_at: datetime | None = None
 
 
-class ResumeExemplarImportRequest(BaseModel):
+class ResumeExemplarImportRequest(CloudLLMOptions):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     title: str = Field(min_length=1, max_length=200)
@@ -43,7 +43,6 @@ class ResumeExemplarImportRequest(BaseModel):
     raw_text: str = ""
     source_url: str | None = Field(default=None, max_length=1000)
     use_llm: bool = False
-    llm_provider: CloudProviderName | None = None
     lang: Language = "zh"
 
 
@@ -208,7 +207,7 @@ class StructuredResumePayload(BaseModel):
         )
 
 
-class ResumeGenerateRequest(BaseModel):
+class ResumeGenerateRequest(CloudLLMOptions):
     name: str = Field(min_length=1, max_length=200)
     target_jd_id: str | None = None
     role_category: str | None = None
@@ -220,7 +219,6 @@ class ResumeGenerateRequest(BaseModel):
     density: ResumeDensity = "standard"
     review_pass: bool = True
     include_exemplars: bool = True
-    llm_provider: CloudProviderName | None = None
     lang: Language = "en"
 
 

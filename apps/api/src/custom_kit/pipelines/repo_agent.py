@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
@@ -140,6 +140,7 @@ def build_system_prompt(
 def build_llm_messages(
     system_prompt: str,
     history: Sequence[DiscoveryMessage],
+    live_calls: Mapping[str, ToolCall] | None = None,
 ) -> list[ChatMessage]:
     """Convert persisted timeline events into valid OpenAI-compatible tool-calling messages."""
     messages: list[ChatMessage] = [ChatMessage(role="system", content=system_prompt)]
@@ -170,8 +171,10 @@ def build_llm_messages(
                 call_item = history[index]
                 call_id = call_item.tool_call_id or call_item.id
                 if call_id in result_by_call_id and call_item.tool_name:
+                    live_call = live_calls.get(call_item.id) if live_calls else None
                     calls.append(
-                        ToolCall(
+                        live_call
+                        or ToolCall(
                             id=call_id,
                             name=call_item.tool_name,
                             arguments=json.dumps(call_item.tool_args or {}, ensure_ascii=False),
@@ -334,8 +337,10 @@ async def stream_agent_loop(
     )
     sanitized_approved = privacy_mode != "local_only"
 
+    # Keep provider-specific tool context in memory for this turn only, outside SSE and storage.
+    live_calls: dict[str, ToolCall] = {}
     for _step in range(max_steps):
-        llm_messages = build_llm_messages(system_prompt, state.messages)
+        llm_messages = build_llm_messages(system_prompt, state.messages, live_calls)
         request = LLMRequest(
             tier=tier,
             task_name="repo_discovery_agent",
@@ -366,18 +371,18 @@ async def stream_agent_loop(
 
         paused_for_approval = False
         for call in response.tool_calls:
+            call_msg = DiscoveryMessage(
+                id=str(uuid4()),
+                role="tool_call",
+                tool_name=call.name,
+                tool_call_id=call.id,
+                created_at=_now_iso(),
+            )
+            live_calls[call_msg.id] = call
             try:
                 args = _parse_args(call.arguments)
             except ValidationFailedError as exc:
-                args = {"_raw": call.arguments}
-                call_msg = DiscoveryMessage(
-                    id=str(uuid4()),
-                    role="tool_call",
-                    tool_name=call.name,
-                    tool_call_id=call.id,
-                    tool_args=args,
-                    created_at=_now_iso(),
-                )
+                call_msg.tool_args = {"_raw": call.arguments}
                 result_msg = DiscoveryMessage(
                     id=str(uuid4()),
                     role="tool_result",
@@ -391,14 +396,7 @@ async def stream_agent_loop(
                 yield {"event": "tool_result", "data": result_msg.model_dump()}
                 continue
 
-            call_msg = DiscoveryMessage(
-                id=str(uuid4()),
-                role="tool_call",
-                tool_name=call.name,
-                tool_call_id=call.id,
-                tool_args=args,
-                created_at=_now_iso(),
-            )
+            call_msg.tool_args = args
 
             if call.name == "run_safe_command":
                 repo_alias = str(args.get("repo") or "").strip()
