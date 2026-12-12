@@ -343,17 +343,22 @@ def _verified_groups(
     remaining = {name.casefold(): name for name in payload.skills}
     accepted = []
     for group in groups:
-        category = group.category.strip()
-        if not category or unsupported_numbers(category, linked):
-            continue
-        if _claims_unverified_skill(category, payload):
-            continue
         skills = []
         for skill in group.skills:
             name = remaining.pop(skill.strip().casefold(), None)
             if name:
                 skills.append(name)
-        if skills:
+        if not skills:
+            continue
+        category = group.category.strip()
+        if (
+            not category
+            or unsupported_numbers(category, linked)
+            or _claims_unverified_skill(category, payload)
+        ):
+            for label, names in aggregate_capabilities(skills, lang=payload.lang).items():
+                accepted.append(SkillGroup(category=label, skills=names))
+        else:
             accepted.append(SkillGroup(category=category, skills=skills))
     return accepted
 

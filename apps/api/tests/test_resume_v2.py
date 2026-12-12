@@ -253,7 +253,10 @@ async def test_reject_bad_bullets_and_summary_without_losing_good_rewrites(
     extra = card.model_copy(update={"id": "uncited", "metrics": {"hit_rate": "95%"}})
     proposal = {
         "summary": f"Improved performance by {fabricated}.",
-        "skill_groups": [{"category": "Languages", "skills": ["Rust", "Python"]}],
+        "skill_groups": [
+            {"category": "Languages", "skills": ["Rust", "Python"]},
+            {"category": "Rust & Web", "skills": ["FastAPI"]},
+        ],
         "projects": [
             {
                 "title": "Rust migration",
@@ -276,7 +279,10 @@ async def test_reject_bad_bullets_and_summary_without_losing_good_rewrites(
         router=HybridLLMRouter(local_provider=MockLLMProvider(), cloud_provider=provider),
     )
     assert payload.summary == "Project experience with Python."
-    assert payload.skill_groups == [SkillGroup(category="Languages", skills=["Python"])]
+    assert payload.skill_groups == [
+        SkillGroup(category="Languages", skills=["Python"]),
+        SkillGroup(category="Backend & Distributed Systems", skills=["FastAPI"]),
+    ]
     assert payload.used_evidence_ids == [card.id]
     assert payload.projects[0].title == card.title and not payload.projects[0].period
     assert [b.text for b in payload.projects[0].bullets] == [REWRITE]
