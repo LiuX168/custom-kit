@@ -2,7 +2,7 @@
 
 import json
 
-from custom_kit.domain.interview import GeneratedInterviewBatch
+from custom_kit.domain.interview import GeneratedInterviewBatch, InterviewCoaching
 from custom_kit.domain.jd import JDParsedOutput
 from custom_kit.domain.llm import LLMRequest, LLMResponse, LLMUsage
 from custom_kit.domain.resume import StructuredResumePayload
@@ -45,6 +45,8 @@ class MockLLMProvider:
             content = StructuredResumePayload(target_title="", summary="").model_dump_json()
         elif structured and request.task_name == "interview_generate":
             content = GeneratedInterviewBatch().model_dump_json()
+        elif structured and request.task_name == "interview_practice":
+            content = InterviewCoaching().model_dump_json()
         elif structured:
             payload = {
                 "summary": "Mock structured output generated locally.",

@@ -1,0 +1,89 @@
+[
+  {
+    "id": "sdet",
+    "role": "Software Development Engineer in Test",
+    "jd": "Build Python API tests with pytest and browser journeys in Playwright. Own CI/CD quality gates in GitHub Actions. Experience with Selenium is a plus.",
+    "skills": ["Python", "pytest", "Playwright", "CI/CD", "GitHub Actions", "Selenium"],
+    "min_coverage_pct": 80,
+    "evidence": [
+      {
+        "id": "checkout-tests",
+        "title": "Checkout regression suite",
+        "source_type": "git_repo",
+        "source_ref": "checkout",
+        "sanitized_summary": "Built Python and pytest API fixtures and isolated flaky Playwright checkout tests.",
+        "tech_stack": ["Python", "pytest", "Playwright"],
+        "metrics": {"flake_rate": "0.7%"},
+        "privacy_status": "approved_sanitized"
+      },
+      {
+        "id": "ci-gate",
+        "title": "Pull request quality gate",
+        "source_type": "markdown_doc",
+        "source_ref": "ci.md",
+        "sanitized_summary": "Sharded the CI/CD suite across GitHub Actions runners.",
+        "tech_stack": ["CI/CD", "GitHub Actions"],
+        "metrics": {"runtime_reduction": "38%"},
+        "privacy_status": "approved_sanitized"
+      }
+    ]
+  },
+  {
+    "id": "backend",
+    "role": "Backend Engineer",
+    "jd": "Design Go services and gRPC contracts. Optimize Postgres queries and Redis caches for order lookup. Support production rollouts on k8s.",
+    "skills": ["Go", "gRPC", "PostgreSQL", "Redis", "Kubernetes"],
+    "min_coverage_pct": 80,
+    "evidence": [
+      {
+        "id": "orders",
+        "title": "Order lookup service",
+        "source_type": "git_repo",
+        "source_ref": "orders",
+        "sanitized_summary": "Exposed Go order lookups over gRPC and indexed PostgreSQL queries.",
+        "tech_stack": ["Go", "gRPC", "PostgreSQL"],
+        "metrics": {"latency": "32ms"},
+        "privacy_status": "approved_sanitized"
+      },
+      {
+        "id": "order-cache",
+        "title": "Order cache",
+        "source_type": "metric_interview",
+        "source_ref": "interview:orders",
+        "sanitized_summary": "Added Redis invalidation on order updates and measured cache misses.",
+        "tech_stack": ["Redis"],
+        "metrics": {"hit_rate": "94%"},
+        "privacy_status": "approved_sanitized"
+      }
+    ]
+  },
+  {
+    "id": "fullstack-ai",
+    "role": "Fullstack AI Engineer",
+    "jd": "Ship a React and TypeScript search console. Implement Python and FastAPI endpoints for RAG, measure LLM answer quality, and package the service with Docker.",
+    "skills": ["React", "TypeScript", "Python", "FastAPI", "RAG", "LLM", "Docker"],
+    "min_coverage_pct": 85,
+    "evidence": [
+      {
+        "id": "console",
+        "title": "Search console",
+        "source_type": "git_repo",
+        "source_ref": "console",
+        "sanitized_summary": "Built a React and TypeScript console that streams answers alongside citations.",
+        "tech_stack": ["React", "TypeScript"],
+        "metrics": {"time_to_first_render": "310ms"},
+        "privacy_status": "approved_sanitized"
+      },
+      {
+        "id": "retrieval",
+        "title": "Retrieval service",
+        "source_type": "markdown_doc",
+        "source_ref": "retrieval.md",
+        "sanitized_summary": "Implemented a Python RAG pipeline with FastAPI and verified LLM answers against cited passages.",
+        "tech_stack": ["Python", "FastAPI", "RAG", "LLM"],
+        "metrics": {"citation_precision": "91%"},
+        "privacy_status": "approved_sanitized"
+      }
+    ]
+  }
+]

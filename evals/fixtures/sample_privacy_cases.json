@@ -23,5 +23,21 @@
     "custom_aliases": {
       "secretcorp": "[COMPANY_B]"
     }
+  },
+  {
+    "id": "privacy-003",
+    "description": "Bare service names and private addresses in an incident report",
+    "input": "Rerouted builds from build.corp:8080 to runner.internal.example.net via 172.23.17.9.",
+    "forbidden_substrings": ["build.corp", "runner.internal.example.net", "172.23.17.9"],
+    "custom_aliases": {}
+  },
+  {
+    "id": "privacy-004",
+    "description": "An unlabeled high-entropy credential in a release note",
+    "input": "Rotate zT5mK8nP2xQ7sW4bJ9rY6cV3 before the next CanaryPayments deployment.",
+    "forbidden_substrings": ["zT5mK8nP2xQ7sW4bJ9rY6cV3", "CanaryPayments"],
+    "custom_aliases": {
+      "CanaryPayments": "[PROJECT_PAYMENTS]"
+    }
   }
 ]

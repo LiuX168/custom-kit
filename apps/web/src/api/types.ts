@@ -260,3 +260,30 @@ export interface InterviewQuestionUpdate {
   answer_outline?: string | null
   follow_up_chain?: string[] | null
 }
+
+export interface InterviewPracticeRequest {
+  answer: string
+  follow_up_index?: number
+  use_llm?: boolean
+}
+
+export interface InterviewPracticeFeedback {
+  score: number
+  star_coverage: Record<'situation' | 'task' | 'action' | 'result', boolean>
+  strengths: string[]
+  gaps: string[]
+  next_follow_up: string | null
+  is_complete: boolean
+  used_llm: boolean
+}
+
+export interface InterviewRetrospectiveRequest {
+  notes: string
+  captured_metrics?: Record<string, string>
+  save_to_evidence?: boolean
+}
+
+export interface InterviewRetrospectiveResult {
+  question: InterviewQuestionRead
+  created_evidence: EvidenceRead | null
+}

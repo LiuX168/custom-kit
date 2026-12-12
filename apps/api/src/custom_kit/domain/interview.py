@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from custom_kit.domain.evidence import EvidenceRead
+
 InterviewCategory = Literal[
     "project_deep_dive", "architecture_tradeoff", "jd_gap", "reliability_testing"
 ]
@@ -45,3 +47,43 @@ class InterviewQuestionRead(BaseModel):
     evidence_ids: list[str]
     created_at: datetime
     updated_at: datetime
+
+
+class InterviewPracticeRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    answer: str = Field(min_length=1, max_length=5000)
+    follow_up_index: int = Field(default=0, ge=0, le=10)
+    use_llm: bool = False
+
+
+class InterviewCoaching(BaseModel):
+    """Optional model suggestions. Scoring and progression stay local."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    strengths: list[str] = Field(default_factory=list, max_length=2)
+    gaps: list[str] = Field(default_factory=list, max_length=2)
+
+
+class InterviewPracticeFeedback(BaseModel):
+    score: int = Field(ge=0, le=100)
+    star_coverage: dict[str, bool]
+    strengths: list[str]
+    gaps: list[str]
+    next_follow_up: str | None
+    is_complete: bool
+    used_llm: bool
+
+
+class InterviewRetrospectiveRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    notes: str = Field(min_length=1, max_length=5000)
+    captured_metrics: dict[str, str] = Field(default_factory=dict)
+    save_to_evidence: bool = True
+
+
+class InterviewRetrospectiveResult(BaseModel):
+    question: InterviewQuestionRead
+    created_evidence: EvidenceRead | None

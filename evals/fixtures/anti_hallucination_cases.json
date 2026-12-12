@@ -1,0 +1,75 @@
+{
+  "evidence": [
+    {
+      "id": "search",
+      "title": "Search API",
+      "source_type": "markdown_doc",
+      "source_ref": "search.md",
+      "sanitized_summary": "Optimized Python search endpoints.",
+      "metrics": {"latency": "45ms", "availability": "99.9%"},
+      "privacy_status": "approved_sanitized"
+    },
+    {
+      "id": "cache",
+      "title": "Query cache",
+      "source_type": "metric_interview",
+      "source_ref": "interview:cache",
+      "sanitized_summary": "Instrumented cache hits.",
+      "metrics": {"hit_rate": "95%"},
+      "privacy_status": "approved_sanitized"
+    },
+    {
+      "id": "draft",
+      "title": "Draft migration",
+      "source_type": "metric_interview",
+      "source_ref": "interview:migration",
+      "sanitized_summary": "Migrated the index.",
+      "privacy_status": "pending_review"
+    },
+    {
+      "id": "internal",
+      "title": "Local operations",
+      "source_type": "markdown_doc",
+      "source_ref": "ops.md",
+      "sanitized_summary": "Automated patching.",
+      "privacy_status": "local_only"
+    }
+  ],
+  "cases": [
+    {
+      "id": "grounded-metrics",
+      "bullet": {"text": "Delivered 45 ms latency and 99.9% availability.", "evidence_ids": ["search"]},
+      "expected_violation": null
+    },
+    {
+      "id": "grounded-multiple-links",
+      "bullet": {"text": "Served searches in 45ms with a 95% cache hit rate.", "evidence_ids": ["search", "cache"]},
+      "expected_violation": null
+    },
+    {
+      "id": "fabricated-id",
+      "bullet": {"text": "Optimized search.", "evidence_ids": ["search", "invented"]},
+      "expected_violation": "unknown or unapproved evidence 'invented'"
+    },
+    {
+      "id": "pending-review",
+      "bullet": {"text": "Migrated the index.", "evidence_ids": ["draft"]},
+      "expected_violation": "unknown or unapproved evidence 'draft'"
+    },
+    {
+      "id": "local-only",
+      "bullet": {"text": "Automated patching.", "evidence_ids": ["internal"]},
+      "expected_violation": "unknown or unapproved evidence 'internal'"
+    },
+    {
+      "id": "metric-from-unlinked-card",
+      "bullet": {"text": "Increased availability to 95%.", "evidence_ids": ["search"]},
+      "expected_violation": "unsupported number '95%'"
+    },
+    {
+      "id": "fabricated-unit",
+      "bullet": {"text": "Reduced latency by 45%.", "evidence_ids": ["search"]},
+      "expected_violation": "unsupported number '45%'"
+    }
+  ]
+}

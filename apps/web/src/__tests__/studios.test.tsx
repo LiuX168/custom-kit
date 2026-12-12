@@ -106,8 +106,119 @@ it('generates and filters questions by resume, reveals one follow-up at a time a
   expect(screen.getByText('How did you verify it?')).toBeTruthy()
   await user.click(screen.getByRole('button', { name: 'Start over' }))
   await user.click(screen.getAllByText('Answer outline & retrospective notes')[0])
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Keep metrics handy.' } })
+  fireEvent.change(screen.getByRole('textbox', { name: 'Outline and notes' }), { target: { value: 'Keep metrics handy.' } })
+  expect(screen.getByRole('button', { name: 'Save retrospective' }).hasAttribute('disabled')).toBe(true)
   await user.click(screen.getByRole('button', { name: 'Save notes' }))
   expect(await screen.findByText('Saved')).toBeTruthy()
   expect(calls.find(c => c.route === 'PATCH /interviews/q1')?.body).toEqual({ answer_outline: 'Keep metrics handy.' })
+})
+
+it('scores each turn, shows STAR feedback and restarts after the last follow-up', async () => {
+  const user = userEvent.setup()
+  const route = 'POST /interviews/q1/practice'
+  const calls = mockApi({
+    [route]: body => {
+      const next = question.follow_up_chain[Number(body.follow_up_index)] ?? null
+      return {
+        score: 85, star_coverage: { situation: true, task: false, action: true, result: true },
+        strengths: ['Quantified impact.'], gaps: ['Explain the goal.'],
+        next_follow_up: next, is_complete: next === null, used_llm: body.use_llm,
+      }
+    },
+  })
+  window.history.replaceState(null, '', '/#interviews')
+  render(<App />)
+  await user.click(await screen.findByRole('button', { name: 'Mock practice' }))
+  const evaluate = () => screen.getByRole('button', { name: 'Evaluate answer' })
+  expect(evaluate().hasAttribute('disabled')).toBe(true)
+  for (let step = 0; step <= question.follow_up_chain.length; step++) {
+    const field = screen.getByLabelText('Your answer')
+    expect((field as HTMLTextAreaElement).value).toBe('')
+    if (step === 1) await user.click(screen.getByLabelText(/Share your redacted answer/))
+    fireEvent.change(field, { target: { value: ` My answer ${step} ` } })
+    await user.click(evaluate())
+    expect(calls.at(-1)?.route).toBe(route)
+    expect(calls.at(-1)?.body).toEqual({
+      answer: `My answer ${step}`, follow_up_index: step, use_llm: step > 0,
+    })
+    if (step < question.follow_up_chain.length) {
+      expect(await screen.findByText(question.follow_up_chain[step])).toBeTruthy()
+    }
+    expect(screen.getByText('Score 85/100')).toBeTruthy()
+    expect(screen.getByText(step ? 'With model coaching' : 'Local rubric')).toBeTruthy()
+  }
+  expect(screen.getByLabelText('STAR coverage').textContent).toContain('task missing')
+  expect(screen.getByLabelText('STAR coverage').textContent).toContain('action covered')
+  expect(screen.getByText('Quantified impact.')).toBeTruthy()
+  expect(screen.getByText('Explain the goal.')).toBeTruthy()
+  expect(screen.getByText('Practice complete')).toBeTruthy()
+  expect(screen.queryByLabelText('Your answer')).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Start over' }))
+  expect(screen.getByLabelText('Your answer')).toBeTruthy()
+  expect(screen.queryByText('Score 85/100')).toBeNull()
+  expect(screen.getByText('Follow-up 0 of 3')).toBeTruthy()
+})
+
+it('retains the draft and current prompt when evaluation fails', async () => {
+  const user = userEvent.setup()
+  const calls = mockApi({
+    'POST /interviews/q1/practice': () => Response.json({ detail: 'Please retry.' }, { status: 503 }),
+  })
+  window.history.replaceState(null, '', '/#interviews')
+  render(<App />)
+  await user.click(await screen.findByRole('button', { name: 'Reveal follow-up' }))
+  await user.click(screen.getByRole('button', { name: 'Mock practice' }))
+  await user.type(screen.getByLabelText('Your answer'), 'Short deadline')
+  await user.click(screen.getByRole('button', { name: 'Evaluate answer' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('Please retry.')
+  expect(calls.at(-1)?.body).toEqual({ answer: 'Short deadline', follow_up_index: 1, use_llm: false })
+  expect(screen.getByDisplayValue('Short deadline')).toBeTruthy()
+  expect(screen.getByText(question.follow_up_chain[0])).toBeTruthy()
+})
+
+it('appends redacted notes and links a newly captured metric to the pending review queue', async () => {
+  const user = userEvent.setup()
+  const route = 'POST /interviews/q1/retrospective'
+  const outline = question.answer_outline + '\n\nRetrospective\nImproved [ORG] latency.'
+  const pending = { ...card, source_type: 'metric_interview', title: 'Interview retrospective' }
+  const calls = mockApi({
+    [route]: body => ({
+      question: { ...question, answer_outline: outline },
+      created_evidence: body.save_to_evidence ? pending : null,
+    }),
+    'GET /evidence': () => [pending],
+  })
+  window.history.replaceState(null, '', '/#interviews')
+  render(<App />)
+  await user.click(await screen.findByText('Answer outline & retrospective notes'))
+  const submit = screen.getByRole('button', { name: 'Save retrospective' })
+  const notes = () => screen.getByLabelText('Retrospective notes') as HTMLTextAreaElement
+  await user.type(notes(), 'Improved Acme latency.')
+  await user.click(submit)
+  expect(await screen.findByText('Retrospective saved')).toBeTruthy()
+  expect(notes().value).toBe('')
+  expect((screen.getByLabelText('Outline and notes') as HTMLTextAreaElement).value).toBe(outline)
+  expect(screen.queryByRole('link', { name: 'Review pending card' })).toBeNull()
+  expect(calls.at(-1)?.body).toEqual({
+    notes: 'Improved Acme latency.', captured_metrics: {}, save_to_evidence: false,
+  })
+  await user.type(notes(), 'Verified in production.')
+  await user.click(screen.getByLabelText('Save to Evidence Vault for review'))
+  await user.click(screen.getByRole('button', { name: 'Add custom metric' }))
+  await user.type(screen.getByLabelText(/Metric name/), ' latency ')
+  await user.click(submit)
+  expect((screen.getByLabelText('Measured value') as HTMLInputElement).validity.valueMissing).toBe(true)
+  expect(calls.filter(call => call.route === route)).toHaveLength(1)
+  await user.type(screen.getByLabelText('Measured value'), ' 45 ms ')
+  await user.click(submit)
+  const link = await screen.findByRole('link', { name: 'Review pending card' })
+  expect(notes().value).toBe('')
+  expect(screen.queryByLabelText('Metric name')).toBeNull()
+  expect(calls.at(-1)?.body).toEqual({
+    notes: 'Verified in production.', captured_metrics: { latency: '45 ms' }, save_to_evidence: true,
+  })
+  expect(link.getAttribute('href')).toBe('#evidence/pending_review')
+  await user.click(link)
+  expect(await screen.findByRole('heading', { name: pending.title })).toBeTruthy()
+  expect(calls.at(-1)?.params.get('privacy_status')).toBe('pending_review')
 })

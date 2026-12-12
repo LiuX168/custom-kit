@@ -48,7 +48,7 @@ strict = true
 warn_unused_ignores = true
 disallow_untyped_defs = true
 plugins = ["pydantic.mypy"]
-mypy_path = "src"
+mypy_path = ["src", "../../evals"]
 
 [[tool.mypy.overrides]]
 module = ["alembic.*"]
@@ -56,6 +56,7 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["../../evals"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = "-q"

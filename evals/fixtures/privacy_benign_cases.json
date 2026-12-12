@@ -1,0 +1,22 @@
+[
+  {
+    "id": "benign-001",
+    "input": "id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)"
+  },
+  {
+    "id": "benign-002",
+    "input": "Moved threading.local() initialization to internal.py and documented config.local.json."
+  },
+  {
+    "id": "benign-003",
+    "input": "Refactored com.company.internal.order.Service to use partition_key=order_id."
+  },
+  {
+    "id": "benign-004",
+    "input": "See https://docs.example.com/internal/help for Python 3.12 and PostgreSQL 16."
+  },
+  {
+    "id": "benign-005",
+    "input": "Run pytest -k test_token_expiry with api_key=None and max_token=4096."
+  }
+]

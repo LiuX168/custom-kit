@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react'
-import { ArrowLeft, ArrowRight, Check, MessageCircleQuestion, MessagesSquare, RotateCcw } from 'lucide-react'
+import { ArrowRight, Check, MessageCircleQuestion, MessagesSquare } from 'lucide-react'
 import { allPages, api } from '../api/client'
 import type { InterviewQuestionRead, ResumeVersionRead } from '../api/types'
-import { dateTime, Empty, ErrorNotice, Heading, LoadState, ModelOption, PanelTitle } from '../components/ui'
+import { ExtraFields, pairs } from '../components/EvidenceForm'
+import { InterviewPractice } from '../components/InterviewPractice'
+import { dateTime, Empty, ErrorNotice, Heading, LoadState, ModelOption, PanelTitle, textField } from '../components/ui'
 import { useAction, useLoad } from '../hooks'
 
 function categoryName(key: string) {
@@ -15,71 +17,80 @@ function categoryName(key: string) {
   return names[key] ?? key.replaceAll('_', ' ')
 }
 
-function FollowUps({ chain }: { chain: string[] }) {
-  const [step, setStep] = useState(0)
-  if (!chain.length) return null
-  return (
-    <div className="stack gap-3 rounded-lg bg-surface p-4">
-      <div className="actions justify-between">
-        <span className="eyebrow">Follow-up {step} of {chain.length}</span>
-        <div className="flex gap-1" aria-hidden="true">
-          {chain.map((_, index) =>
-            <span key={index} className={`h-1.5 w-5 rounded-full ${index < step ? 'bg-accent' : 'bg-slate-200'}`} />)}
-        </div>
-      </div>
-      <div aria-live="polite">
-        {step ? <p className="font-medium text-ink">{chain[step - 1]}</p> :
-          <p className="help">Start with your own answer, then reveal one follow-up at a time.</p>}
-      </div>
-      <div className="actions">
-        {step > 0 && <button className="btn small" onClick={() => setStep(step - 1)}>
-          <ArrowLeft size={14} />Previous
-        </button>}
-        {step < chain.length ?
-          <button className="btn small" onClick={() => setStep(step + 1)}>
-            {step ? 'Next follow-up' : 'Reveal follow-up'}<ArrowRight size={14} />
-          </button> :
-          <button className="link" onClick={() => setStep(0)}><RotateCcw size={14} />Start over</button>}
-      </div>
-    </div>
-  )
-}
-
 function Question({ item, onSave }: {
   item: InterviewQuestionRead
   onSave: (updated: InterviewQuestionRead) => void
 }) {
   const [outline, setOutline] = useState(item.answer_outline)
-  const [saved, setSaved] = useState(false)
+  const [saved, setSaved] = useState<'outline' | 'retrospective' | 'pending'>()
+  const [revision, setRevision] = useState(0)
   const action = useAction()
+  const editing = outline !== item.answer_outline
 
   function save() {
     action.run(async () => {
       const updated = await api.updateQuestion(item.id, { answer_outline: outline })
       onSave(updated)
       setOutline(updated.answer_outline)
-      setSaved(true)
+      setSaved('outline')
     })
   }
+
+  function append(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const fields = new FormData(event.currentTarget)
+    action.run(async () => {
+      const notes = textField(fields, 'notes')
+      if (!notes) throw new Error('Enter retrospective notes.')
+      const result = await api.saveRetrospective(item.id, {
+        notes, captured_metrics: pairs(fields), save_to_evidence: fields.has('save_to_evidence'),
+      })
+      onSave(result.question)
+      setOutline(result.question.answer_outline)
+      setSaved(result.created_evidence ? 'pending' : 'retrospective')
+      setRevision(revision + 1)
+    })
+  }
+
   return (
     <article className="panel stack gap-5">
       <h3 className="text-base">{item.question}</h3>
-      <FollowUps chain={item.follow_up_chain} />
+      <InterviewPractice item={item} />
       <details>
         <summary className="text-[.845rem] text-accent">Answer outline & retrospective notes</summary>
         <div className="stack gap-3">
           <label className="field">Outline and notes
             <textarea rows={5} disabled={action.busy} value={outline}
-              onChange={e => { setOutline(e.target.value); setSaved(false) }} />
-            <span className="help">The outline and your notes are saved together on this question.</span>
+              onChange={e => { setOutline(e.target.value); setSaved(undefined) }} />
           </label>
-          <ErrorNotice error={action.error} />
           <div className="actions justify-end">
-            {saved && <span role="status" className="badge good"><Check size={13} />Saved</span>}
-            <button className="btn small primary" onClick={save} disabled={action.busy || outline === item.answer_outline}>
+            {saved === 'outline' && <span role="status" className="badge good"><Check size={13} />Saved</span>}
+            <button className="btn small" onClick={save} disabled={action.busy || !editing}>
               Save notes
             </button>
           </div>
+          <form className="stack gap-3 border-t pt-4" autoComplete="off" onSubmit={append} onChange={() => setSaved(undefined)}>
+            <fieldset key={revision} className="stack gap-3" disabled={action.busy}>
+              <label className="field">Retrospective notes
+                <textarea name="notes" rows={2} required maxLength={5000} spellCheck={false}
+                  placeholder="What did you learn or measure?" />
+              </label>
+              <ExtraFields />
+              <label className="check">
+                <input type="checkbox" name="save_to_evidence" />
+                Save to Evidence Vault for review
+              </label>
+            </fieldset>
+            <p className="help">{editing ? 'Save your outline edits before adding a retrospective.' :
+              'Redacted notes and metrics will be appended to the outline. New cards require approval.'}</p>
+            <button className="btn small primary self-start" disabled={editing || action.busy}>Save retrospective</button>
+          </form>
+          {(saved === 'retrospective' || saved === 'pending') && <div className="actions" role="status">
+            <span className="badge good"><Check size={13} />Retrospective saved</span>
+            {saved === 'pending' &&
+              <a className="link" href="#evidence/pending_review">Review pending card <ArrowRight size={14} /></a>}
+          </div>}
+          <ErrorNotice error={action.error} />
         </div>
       </details>
     </article>

@@ -1,7 +1,8 @@
 import type {
   DiagnosisRequest, DiagnosisResult, EvidenceApprovalUpdate, EvidenceCreate,
   EvidenceRead, EvidenceScanResult, EvidenceSourceType, EvidenceUpdate, GitScanRequest,
-  InterviewGenerateRequest, InterviewQuestionRead, InterviewQuestionUpdate, JDCreate,
+  InterviewGenerateRequest, InterviewPracticeFeedback, InterviewPracticeRequest, InterviewQuestionRead,
+  InterviewQuestionUpdate, InterviewRetrospectiveRequest, InterviewRetrospectiveResult, JDCreate,
   JDParseRequest, JDParseResult, JDRead, LLMAuditLogRead, MetricPrompt,
   PrivacyApprovalStatus, PrivacyRuleCreate, PrivacyRuleRead, PrivacyRuleUpdate,
   RedactionPreviewRequest, RedactionPreviewResponse, ResumeExportFormat, ResumeGenerateRequest,
@@ -142,6 +143,10 @@ export const api = {
   listQuestions: (query?: Page & { resume_version_id?: string; category?: string }) =>
     json<InterviewQuestionRead[]>(url('/interviews', query)),
   getQuestion: (key: string) => json<InterviewQuestionRead>(url(`/interviews/${id(key)}`)),
+  practiceQuestion: (key: string, body: InterviewPracticeRequest) =>
+    json<InterviewPracticeFeedback>(url(`/interviews/${id(key)}/practice`), 'POST', body),
+  saveRetrospective: (key: string, body: InterviewRetrospectiveRequest) =>
+    json<InterviewRetrospectiveResult>(url(`/interviews/${id(key)}/retrospective`), 'POST', body),
   updateQuestion: (key: string, body: InterviewQuestionUpdate) =>
     json<InterviewQuestionRead>(url(`/interviews/${id(key)}`), 'PATCH', body),
   deleteQuestion: (key: string) => json<void>(url(`/interviews/${id(key)}`), 'DELETE'),

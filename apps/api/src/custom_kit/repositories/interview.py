@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from custom_kit.domain.interview import GeneratedInterviewItem, InterviewQuestionUpdate
-from custom_kit.infrastructure.db.tables import InterviewQuestionTable
+from custom_kit.infrastructure.db.tables import EvidenceItemTable, InterviewQuestionTable
 
 
 class InterviewQuestionRepository:
@@ -45,12 +45,19 @@ class InterviewQuestionRepository:
         return list(self._session.scalars(stmt.limit(limit).offset(offset)).all())
 
     def update(
-        self, record: InterviewQuestionTable, payload: InterviewQuestionUpdate
+        self,
+        record: InterviewQuestionTable,
+        payload: InterviewQuestionUpdate,
+        *,
+        new_evidence: EvidenceItemTable | None = None,
     ) -> InterviewQuestionTable:
         if payload.follow_up_chain is not None:
             record.follow_up_chain = payload.follow_up_chain
         if payload.answer_outline is not None:
             record.answer_outline = payload.answer_outline
+        # Save the retrospective and its optional pending card in one transaction.
+        if new_evidence is not None:
+            self._session.add(new_evidence)
         self._session.commit()
         self._session.refresh(record)
         return record

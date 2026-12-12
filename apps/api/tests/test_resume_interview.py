@@ -14,6 +14,7 @@ from custom_kit import cli
 from custom_kit.core.config import Settings
 from custom_kit.core.exceptions import PDFRenderError
 from custom_kit.domain.evidence import EvidenceRead
+from custom_kit.domain.interview import InterviewQuestionRead
 from custom_kit.domain.llm import LLMRequest, LLMResponse, LLMTaskTier
 from custom_kit.domain.models import (
     EvidenceSourceType,
@@ -43,6 +44,7 @@ JDS = "/api/v1/jds"
 RESUMES = "/api/v1/resumes"
 INTERVIEWS = "/api/v1/interviews"
 AUDIT = "/api/v1/system/audit-logs"
+RULES = "/api/v1/privacy/rules"
 DOCUMENT = {
     "title": "Search API",
     "source_ref": "private/engineering/notes.md",
@@ -481,6 +483,211 @@ def test_edits_and_interviews_recheck_approval_and_grounding(client: TestClient)
     assert denied.status_code == 403
     assert client.get(INTERVIEWS).json() == []
     assert client.get(AUDIT).json() == []
+
+
+@pytest.fixture()
+def practice_question(client: TestClient) -> InterviewQuestionRead:
+    _card(client)
+    resume = client.post(f"{RESUMES}/generate", json={"name": "Draft", "use_llm": False}).json()
+    batch = client.post(
+        f"{INTERVIEWS}/generate",
+        json={"resume_version_id": resume["id"], "use_llm": False, "count": 1},
+    )
+    assert batch.status_code == 201
+    return InterviewQuestionRead.model_validate(batch.json()[0])
+
+
+def test_practice_rubric_and_follow_up_progression(
+    client: TestClient, practice_question: InterviewQuestionRead
+) -> None:
+    url = f"{INTERVIEWS}/{practice_question.id}"
+    answer = (
+        "When search slowed down, my goal was to reduce latency. "
+        "I implemented a FastAPI cache and reduced response time to 45 ms."
+    )
+    prompts = practice_question.follow_up_chain
+    for index, next_prompt in enumerate([*prompts, None]):
+        response = client.post(f"{url}/practice", json={"answer": answer, "follow_up_index": index})
+        assert response.status_code == 200
+        feedback = response.json()
+        assert feedback["score"] == 100
+        assert feedback["star_coverage"] == dict.fromkeys(
+            ("situation", "task", "action", "result"), True
+        )
+        assert feedback["strengths"] and not feedback["gaps"]
+        assert feedback["next_follow_up"] == next_prompt
+        assert feedback["is_complete"] is (next_prompt is None)
+        assert feedback["used_llm"] is False
+    weak = client.post(f"{url}/practice", json={"answer": "It went well."}).json()
+    assert weak["score"] == 0 and weak["gaps"] and not any(weak["star_coverage"].values())
+    assert weak["next_follow_up"] == prompts[0]
+    assert client.get(url).json() == practice_question.model_dump(mode="json")
+    assert client.get(AUDIT).json() == []
+
+
+def test_practice_uses_only_current_linked_tools_and_measured_values(
+    client: TestClient, practice_question: InterviewQuestionRead
+) -> None:
+    url = f"{INTERVIEWS}/{practice_question.id}"
+    client.patch(url, json={"follow_up_chain": []})
+    other = _card(client)
+    client.patch(f"{EVIDENCE}/{other.id}", json={"tech_stack": ["Redis"]})
+    client.patch(f"{EVIDENCE}/{other.id}/approval", json={"privacy_status": "approved_sanitized"})
+    for answer, score in (("Redis 3.12", 0), ("FastAPIs", 0), ("fastapi 45ms", 30)):
+        reply = client.post(f"{url}/practice", json={"answer": answer}).json()
+        assert reply["score"] == score
+        assert reply["is_complete"] and reply["next_follow_up"] is None
+    client.patch(
+        f"{EVIDENCE}/{practice_question.evidence_ids[0]}/approval",
+        json={"privacy_status": "local_only"},
+    )
+    reply = client.post(f"{url}/practice", json={"answer": "fastapi 45ms"}).json()
+    assert reply["score"] == 15
+
+
+def test_practice_redacts_before_remote_coaching_and_keeps_local_control(
+    client: TestClient,
+    practice_question: InterviewQuestionRead,
+    test_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    remote = _Remote(
+        json.dumps(
+            {
+                "strengths": ["Clear ownership."],
+                "gaps": ["Explain the trade-off."],
+                "next_follow_up": "Skip the chain.",
+                "score": 100,
+                "is_complete": True,
+            }
+        )
+    )
+    test_settings.cloud_llm_provider = "openai_compatible"
+    monkeypatch.setattr(
+        "custom_kit.infrastructure.llm.router.OpenAICompatibleProvider", lambda **_: remote
+    )
+    url = f"{INTERVIEWS}/{practice_question.id}"
+    client.patch(url, json={"answer_outline": "private outline", "follow_up_chain": ["private?"]})
+    rule = {"pattern": r"Project-\d+", "is_regex": True, "replacement": "[PROJECT]"}
+    assert client.post(RULES, json=rule).status_code == 201
+    disabled = {"pattern": "Public", "replacement": "[HIDDEN]", "enabled": False}
+    assert client.post(RULES, json=disabled).status_code == 201
+    answer = "Public Project-29 dev@corp.example build.corp 10.3.4.5 sk-abcdef0123456789"
+    local = client.post(f"{url}/practice", json={"answer": answer}).json()
+    assert not remote.requests
+    payload = {"answer": answer, "use_llm": True}
+    feedback = client.post(f"{url}/practice", json=payload).json()
+    assert feedback["used_llm"] is True
+    assert feedback["score"] == local["score"] < 100
+    assert feedback["next_follow_up"] == "private?" and not feedback["is_complete"]
+    assert feedback["strengths"] == [*local["strengths"], "Clear ownership."]
+    assert feedback["gaps"] == [*local["gaps"], "Explain the trade-off."]
+    (request,) = remote.requests
+    assert request.task_name == "interview_practice"
+    assert request.sanitized_approved and request.tier == LLMTaskTier.CLOUD_REASONING
+    user_message = json.loads(request.messages[-1].content)
+    assert user_message == {
+        "answer": (
+            "Public [PROJECT] [REDACTED_EMAIL] [REDACTED_INTERNAL_URL] "
+            "[REDACTED_IP] [REDACTED_SECRET]"
+        ),
+        "star_coverage": local["star_coverage"],
+    }
+    for private in (*answer.split()[1:], "private outline", "private?", "Search API"):
+        assert private not in request.model_dump_json()
+    remote.reply = "invalid JSON"
+    assert client.post(f"{url}/practice", json=payload).json() == local
+    logs = client.get(AUDIT).json()
+    assert len(logs) == 2 and all(log["task_name"] == "interview_practice" for log in logs)
+    assert all(log["sanitized_approved"] and log["provider"] == "remote" for log in logs)
+    assert "Project-29" not in json.dumps(logs)
+
+
+def test_mock_practice_preserves_local_feedback_and_records_usage(
+    client: TestClient, practice_question: InterviewQuestionRead
+) -> None:
+    url = f"{INTERVIEWS}/{practice_question.id}/practice"
+    payload = {
+        "answer": "当时接口超时。我负责排查。实现缓存后响应时间降低到45毫秒。",
+        "follow_up_index": 10,
+    }
+    local = client.post(url, json=payload).json()
+    assert all(local["star_coverage"].values()) and local["is_complete"]
+    assert client.post(url, json={**payload, "use_llm": True}).json() == local
+    (log,) = client.get(AUDIT).json()
+    assert log["provider"] == "mock" and log["total_tokens"] > 0
+
+
+def test_retrospective_appends_redacted_notes_and_requires_new_review(
+    client: TestClient, practice_question: InterviewQuestionRead
+) -> None:
+    url = f"{INTERVIEWS}/{practice_question.id}"
+    rule = {"pattern": "Acme", "replacement": "[ORG]"}
+    assert client.post(RULES, json=rule).status_code == 201
+    payload = {
+        "notes": " At Acme, verify 10.2.3.4 with dev@corp.example. ",
+        "captured_metrics": {
+            " latency ": " 45 ms ",
+            " Acme host ": " cache.internal ",
+            "api_key": "shortValue",
+            "  ": "drop",
+            "empty": " ",
+        },
+    }
+    response = client.post(f"{url}/retrospective", json=payload)
+    assert response.status_code == 200
+    result = response.json()
+    card = result["created_evidence"]
+    assert card["source_ref"] == f"interview:{practice_question.id}"
+    assert card["source_type"] == "metric_interview" and card["privacy_status"] == "pending_review"
+    assert card["sanitized_summary"] == "At [ORG], verify [REDACTED_IP] with [REDACTED_EMAIL]."
+    assert card["metrics"] == {
+        "latency": "45 ms",
+        "[ORG] host": "[REDACTED_INTERNAL_URL]",
+        "api_key": "[REDACTED_SECRET]",
+    }
+    assert client.get(f"{EVIDENCE}/{card['id']}").json() == card
+    for secret in ("10.2.3.4", "dev@corp.example", "Acme", "cache.internal", "shortValue"):
+        assert secret not in response.text
+    outline = result["question"]["answer_outline"]
+    assert outline.startswith(practice_question.answer_outline + "\n\nRetrospective")
+    assert card["sanitized_summary"] in outline and "latency: 45 ms" in outline
+    assert result["question"]["evidence_ids"] == practice_question.evidence_ids
+    assert client.get(url).json() == result["question"]
+    denied = client.post(f"{RESUMES}/diagnose", json={"evidence_ids": [card["id"]]})
+    assert denied.status_code == 403
+    second = client.post(
+        f"{url}/retrospective", json={"notes": "Recheck Acme.", "save_to_evidence": False}
+    ).json()
+    assert second["created_evidence"] is None
+    assert second["question"]["answer_outline"].startswith(outline)
+    assert client.get(url).json()["answer_outline"].endswith("Recheck [ORG].")
+    assert len(client.get(EVIDENCE).json()) == 2
+    assert client.get(AUDIT).json() == []
+
+
+def test_retrospective_does_not_overwrite_metrics_that_redact_to_the_same_label(
+    client: TestClient, practice_question: InterviewQuestionRead
+) -> None:
+    url = f"{INTERVIEWS}/{practice_question.id}"
+    body = {"notes": "Two hosts", "captured_metrics": {"a.corp": "7ms", "b.corp": "9ms"}}
+    response = client.post(f"{url}/retrospective", json=body)
+    assert response.status_code == 422
+    assert "distinct after redaction" in response.json()["detail"]
+    assert client.get(url).json()["answer_outline"] == practice_question.answer_outline
+    assert len(client.get(EVIDENCE).json()) == 1
+
+
+def test_practice_and_retrospective_validate_before_writes(client: TestClient) -> None:
+    for action, field in (("practice", "answer"), ("retrospective", "notes")):
+        url = f"{INTERVIEWS}/missing/{action}"
+        for value in ("", "  ", "a" * 5001):
+            assert client.post(url, json={field: value}).status_code == 422
+        assert client.post(url, json={field: "a" * 5000}).status_code == 404
+    for index in (-1, 11):
+        body = {"answer": "Example", "follow_up_index": index}
+        assert client.post(f"{INTERVIEWS}/missing/practice", json=body).status_code == 422
+    assert client.get(EVIDENCE).json() == client.get(AUDIT).json() == []
 
 
 def test_html_escapes_every_field_and_handles_missing_template(tmp_path: Path) -> None:
