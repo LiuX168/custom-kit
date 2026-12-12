@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { CircleGauge, ClipboardCheck, FilePlus2, FileText, Info, Target } from 'lucide-react'
 import { allPages, api } from '../api/client'
-import type { DiagnosisRequest, DiagnosisResult, ResumeVersionRead } from '../api/types'
+import type { CandidateProfileRead, DiagnosisRequest, DiagnosisResult, ResumeVersionRead } from '../api/types'
+import { CandidateProfilePanel } from '../components/CandidateProfilePanel'
 import { ResumeViewer } from '../components/ResumeViewer'
 import { dateTime, Empty, ErrorNotice, Heading, LoadState, ModelOption, PanelTitle, providerField, Tags, textField } from '../components/ui'
 import { useAction, useLoad } from '../hooks'
@@ -53,7 +54,11 @@ function Diagnosis({ result }: { result?: DiagnosisResult }) {
   )
 }
 
-function Tailor({ onCreate }: { onCreate: (resume: ResumeVersionRead) => void }) {
+function Tailor({ profile, savingProfile, onCreate }: {
+  profile?: CandidateProfileRead
+  savingProfile: boolean
+  onCreate: (resume: ResumeVersionRead) => void
+}) {
   const { locale, t: { common, resume: copy } } = useI18n()
   const jobs = useLoad(() => allPages(api.listJDs))
   const [mode, setMode] = useState<'job' | 'category'>('job')
@@ -81,11 +86,14 @@ function Tailor({ onCreate }: { onCreate: (resume: ResumeVersionRead) => void })
     const fields = new FormData(event.currentTarget)
     generate.run(async () => {
       const llmProvider = providerField(fields)
+      const name = textField(fields, 'candidate_name')
+      const contact = textField(fields, 'contact_line')
       const resume = await api.generateResume({
         ...(mode === 'job' ? { target_jd_id: job?.id } : { role_category: role }),
         name: textField(fields, 'name') || target || copy.name,
-        candidate_name: textField(fields, 'candidate_name') || copy.candidate,
-        contact_line: textField(fields, 'contact_line'),
+        // Only omitted overrides inherit saved values, including while the profile is loading.
+        ...(name || profile?.full_name === '' ? { candidate_name: name || copy.candidate } : {}),
+        ...(contact || profile?.contact_line === '' ? { contact_line: contact } : {}),
         use_llm: fields.has('use_llm'),
         ...(llmProvider ? { llm_provider: llmProvider } : {}),
       })
@@ -126,22 +134,23 @@ function Tailor({ onCreate }: { onCreate: (resume: ResumeVersionRead) => void })
           <ClipboardCheck size={16} />{diagnosis.busy && selection ? copy.analyzing : copy.diagnose}
         </button>
         <ErrorNotice error={diagnosis.error} />
-        <form className="stack border-t pt-5" onSubmit={submit}>
+        <form className="stack border-t pt-5" aria-label={copy.tailored} onSubmit={submit}>
           <h3>{copy.tailored}</h3>
           <div className="field-row">
             <label className="field">{copy.version}
               <input name="name" maxLength={200} placeholder={target || copy.name} />
             </label>
             <label className="field">{copy.candidateName}
-              <input name="candidate_name" maxLength={120} placeholder={copy.candidate} />
+              <input name="candidate_name" maxLength={120} placeholder={profile?.full_name || copy.candidate} />
             </label>
           </div>
           <label className="field">{copy.contact}
-            <input name="contact_line" maxLength={300} placeholder={copy.contactHint} />
+            <input name="contact_line" maxLength={300} placeholder={profile?.contact_line || copy.contactHint} />
           </label>
+          {(profile?.full_name || profile?.contact_line) && <p className="help">{copy.profileHint}</p>}
           <ModelOption>{copy.llm}</ModelOption>
           <ErrorNotice error={generate.error} />
-          <button className="btn primary self-start" disabled={!target || busy}>
+          <button className="btn primary self-start" disabled={!target || busy || savingProfile}>
             <FilePlus2 size={16} />{generate.busy ? common.generating : copy.generate}
           </button>
         </form>
@@ -154,6 +163,8 @@ function Tailor({ onCreate }: { onCreate: (resume: ResumeVersionRead) => void })
 export function Resumes() {
   const { locale, t: { nav, resume: copy } } = useI18n()
   const versions = useLoad(() => allPages(api.listResumes))
+  const profile = useLoad(api.getCandidateProfile)
+  const saveProfile = useAction()
   const [selected, setSelected] = useState('')
   const saved = useRef<HTMLDivElement>(null)
   const current = versions.data?.find(item => item.id === selected) ?? versions.data?.[0]
@@ -165,12 +176,17 @@ export function Resumes() {
     saved.current?.scrollIntoView?.({ block: 'start' })
   }
 
+  function updated(resume: ResumeVersionRead) {
+    versions.update(list => list.map(item => item.id === resume.id ? resume : item))
+  }
+
   return (
     <>
       <Heading title={nav.resumes} description={copy.description}>
         <a href="#evidence" className="btn">{copy.review}</a>
       </Heading>
-      <Tailor onCreate={created} />
+      <CandidateProfilePanel resource={profile} save={saveProfile} />
+      <Tailor profile={profile.data} savingProfile={saveProfile.busy} onCreate={created} />
       <div ref={saved} className="grid scroll-mt-20 items-start gap-5 lg:scroll-mt-5 min-[1120px]:grid-cols-[265px_minmax(0,1fr)]">
         <section className="panel stack xl:p-4">
           <PanelTitle title={copy.saved} icon={FileText}>
@@ -188,7 +204,7 @@ export function Resumes() {
             ))}
           </div>
         </section>
-        {current && <ResumeViewer key={current.id} resume={current} />}
+        {current && <ResumeViewer key={current.id} resume={current} onUpdate={updated} />}
       </div>
     </>
   )

@@ -61,6 +61,8 @@ function dictionary(zh: boolean) {
     'Install Chrome, Chromium or Edge, or set CK_PDF_BROWSER_PATH.': '请安装 Chrome、Chromium 或 Edge，或设置 CK_PDF_BROWSER_PATH。',
     'The local browser could not print the resume.': '本地浏览器无法打印简历。',
     'The local browser did not produce a valid PDF.': '本地浏览器未生成有效的 PDF 文件。',
+    'Conflicting edits to project and section bullets.': '项目要点与旧版简历中的修改有冲突，请刷新后重试。',
+    'Add or remove bullets in their respective projects.': '请在对应的项目中增删要点。',
   }
   const categories = {
     project_deep_dive: msg('项目深挖', 'Project deep dive'),
@@ -121,6 +123,15 @@ function dictionary(zh: boolean) {
         if (code === 'LLM_PROVIDER_ERROR') return '模型调用失败，请检查服务配置或改用本地处理。'
         if (text.startsWith('Repository directory does not exist: ')) return '仓库目录不存在，请检查 API 所在主机上的路径。'
         if (text.startsWith('Invalid privacy rule regex:')) return '脱敏规则的正则表达式无效，请检查语法。'
+        if (text.includes('unsupported number') || /, bullet \d+: /.test(text)) {
+          return text.replaceAll('Summary: ', '个人优势中')
+            .replace(/, bullet (\d+): /g, '的第 $1 条要点中')
+            .replace(/unsupported number '([^']+)'\./g, '的数字「$1」缺少关联证据支持。')
+            .replaceAll('empty text.', '缺少要点内容。')
+            .replaceAll('missing evidence IDs.', '缺少关联证据。')
+            .replace(/unknown or unapproved evidence '([^']+)'\./g, '的证据「$1」不存在或尚未放行。')
+        }
+        if (/^Evidence '.+' not found\.$/.test(text)) return '找不到关联证据，请检查证据卡片。'
         return label(knownErrors, text)
       },
       pair: msg('请填写每一行的名称和值。', 'Enter both a name and a value for each row.'),
@@ -310,6 +321,24 @@ function dictionary(zh: boolean) {
       original: msg('原文', 'Original text'), redacted: msg('脱敏后', 'Redacted text'),
       category: (key: string) => zh ? label(findings, key) : key,
     },
+    candidateProfile: {
+      title: msg('个人档案（教育 / 工作经历，多版本复用）', 'Candidate profile'),
+      hint: msg('保存后，新简历会复用这些信息，已保存的版本保持不变。', 'New resumes will use your saved details, work experience and education. Existing versions stay unchanged.'),
+      basic: msg('基本信息', 'Basic information'),
+      fullName: msg('姓名', 'Full name'), headline: msg('职业定位', 'Headline'),
+      contact: msg('档案联系方式', 'Contact details'), location: msg('所在地', 'Location'),
+      role: msg('职位', 'Role'), workPeriod: msg('任职时间', 'Employment dates'),
+      workLocation: msg('工作地点', 'Work location'), workSummary: msg('工作概述', 'Work summary'),
+      addWork: msg('添加工作经历', 'Add work experience'),
+      removeWork: (n: number) => msg(`移除第 ${n} 段工作经历`, `Remove work experience ${n}`),
+      school: msg('学校', 'School'), degree: msg('学位', 'Degree'), major: msg('专业', 'Major'),
+      educationPeriod: msg('就读时间', 'Dates attended'),
+      highlights: msg('在校亮点（每行一条）', 'Highlights (one per line)'),
+      addEducation: msg('添加教育经历', 'Add education'),
+      removeEducation: (n: number) => msg(`移除第 ${n} 段教育经历`, `Remove education ${n}`),
+      save: msg('保存档案', 'Save profile'), saved: msg('档案已保存', 'Profile saved'),
+      unsaved: msg('有未保存的更改', 'Unsaved changes'),
+    },
     resume: {
       description: msg('评估岗位匹配度，用已放行的证据生成定制简历。', 'Check your fit and create a version backed by approved evidence.'),
       review: msg('审核证据', 'Review evidence'), diagnosis: msg('岗位匹配诊断', 'Role-fit diagnosis'),
@@ -326,7 +355,19 @@ function dictionary(zh: boolean) {
       tailored: msg('定制简历', 'Tailored resume'), version: msg('版本名称', 'Version name'),
       name: msg('简历', 'Resume'), candidateName: msg('候选人姓名', 'Candidate name'),
       candidate: msg('候选人', 'Candidate'), contact: msg('联系方式', 'Contact line'),
-      contactHint: msg('邮箱 · 所在地 · 作品集', 'Email · Location · Portfolio'),
+      contactHint: msg('邮箱 · 作品集', 'Email · Portfolio'),
+      profileHint: msg('姓名和联系方式留空时，沿用已保存的档案信息。', 'Leave the name or contact line blank to use the saved profile value.'),
+      summary: msg('个人优势', 'Summary'), skills: msg('核心技能', 'Skills'),
+      work: msg('工作经历', 'Work Experience'), projects: msg('项目经历', 'Projects'),
+      education: msg('教育背景', 'Education'),
+      edit: msg('编辑简历', 'Edit resume'), updated: msg('简历已保存', 'Resume saved'),
+      editHint: msg('保存会更新当前版本和导出文件。请确保个人优势和项目要点中的数字都有对应的证据。', 'Saving updates this version and its exports. Check that the linked evidence supports each number in your summary and bullets.'),
+      targetTitle: msg('目标职位', 'Target title'),
+      skillCategory: msg('技能分类', 'Skill category'), skillSeparator: msg('：', ':'),
+      skillHint: msg('用逗号分隔技能', 'Separate skills with commas'),
+      projectTitle: msg('项目名称', 'Project title'), projectRole: msg('角色或背景', 'Role or context'),
+      projectPeriod: msg('项目时间', 'Project dates'),
+      bullet: (n: number) => msg(`要点 ${n}`, `Bullet ${n}`),
       llm: msg('将已放行的内容提供给推理模型', 'Share approved facts with the reasoning model'),
       generate: msg('生成简历', 'Generate resume'), saved: msg('已保存的简历', 'Saved resumes'),
       empty: msg('保存的简历版本会显示在这里。', 'Your saved versions will appear here.'),

@@ -1,91 +1,103 @@
 import { useState, type MouseEvent } from 'react'
-import { Download, ExternalLink, Link2, MessagesSquare } from 'lucide-react'
+import { Download, ExternalLink, MessagesSquare, Pencil } from 'lucide-react'
 import { api } from '../api/client'
-import type { ResumeBullet, ResumeVersionRead } from '../api/types'
-import { useAction, useLoad } from '../hooks'
+import type { ResumeVersionRead, StructuredResumePayload } from '../api/types'
+import { useAction } from '../hooks'
 import { useI18n } from '../i18n'
-import { ApprovalBadge, EvidenceFacts } from './EvidenceFacts'
-import { ErrorNotice, LoadState, Tags } from './ui'
+import { ResumeBullets } from './ResumeBullets'
+import { ResumeEditor } from './ResumeEditor'
+import { readResumePayload } from './resumePayload'
+import { ErrorNotice, Tags } from './ui'
 
-function EvidenceLink({ id }: { id: string }) {
-  const { t: { resume: copy } } = useI18n()
-  const [open, setOpen] = useState(false)
+function Details({ items }: { items: (string | undefined)[] }) {
+  const values = items.filter(Boolean)
+  if (!values.length) return null
   return (
-    <div className={open ? 'w-full' : 'max-w-full'}>
-      <button aria-expanded={open} aria-label={copy.evidence + ' ' + id} title={id}
-        className="tag good gap-1.5 hover:bg-[#cfecdf]" onClick={() => setOpen(!open)}>
-        <Link2 size={14} />{copy.evidence} <code className="max-w-40 truncate">{id}</code>
-      </button>
-      {open && <Provenance id={id} />}
+    <p className="help mt-1 flex flex-wrap gap-x-2">
+      {values.map((value, i) => <span key={i} className="not-first:before:mr-2 not-first:before:content-['·']">{value}</span>)}
+    </p>
+  )
+}
+
+function EntryHeading({ title, details, period }: {
+  title: string
+  details: (string | undefined)[]
+  period?: string
+}) {
+  return (
+    <div className="actions items-baseline justify-between gap-y-1">
+      <div>
+        {title && <h4 className="font-semibold text-ink">{title}</h4>}
+        <Details items={details} />
+      </div>
+      {period && <span className="help tabular-nums">{period}</span>}
     </div>
   )
 }
 
-function Provenance({ id }: { id: string }) {
-  const evidence = useLoad(() => api.getEvidence(id), id)
-  const card = evidence.data
-  return (
-    <section className="stack mt-2 gap-3 rounded-lg border border-[#cde5dc] bg-[#f3faf7] p-4 text-[.82rem]">
-      <LoadState resource={evidence} />
-      {card && <>
-        <div className="actions justify-between">
-          <h3>{card.title}</h3>
-          <ApprovalBadge status={card.privacy_status} />
-        </div>
-        <EvidenceFacts card={card} />
-      </>}
-    </section>
-  )
-}
-
-// The read schema permits arbitrary JSON, including older Markdown-only versions.
-type Section = { heading: string; bullets: Pick<ResumeBullet, 'text' | 'evidence_ids'>[] }
-function hasSections(value: unknown): value is Section[] {
-  return Array.isArray(value) && value.length > 0 && value.every(section =>
-    typeof section?.heading === 'string' && Array.isArray(section.bullets) &&
-    section.bullets.every((bullet: ResumeBullet) =>
-      typeof bullet?.text === 'string' && Array.isArray(bullet.evidence_ids) &&
-      bullet.evidence_ids.every(id => typeof id === 'string')))
-}
-
-function ResumeBody({ resume }: { resume: ResumeVersionRead }) {
+function ResumeBody({ payload }: { payload: StructuredResumePayload }) {
   const { t: { resume: copy } } = useI18n()
-  const [markdown, setMarkdown] = useState(false)
-  const { candidate_name, target_title, contact_line, summary, skills, sections } = resume.structured_payload
-  const structured = hasSections(sections)
+  const { candidate_name, target_title, contact_line, location, summary, skills,
+    work_experience, projects, sections, education } = payload
+  const groups = payload.skill_groups?.filter(group => group.skills.length)
   return (
-    <>
-      {structured && <div className="segment" aria-label={copy.view}>
-        <button aria-pressed={!markdown} onClick={() => setMarkdown(false)}>{copy.sources}</button>
-        <button aria-pressed={markdown} onClick={() => setMarkdown(true)}>Markdown</button>
-      </div>}
-      {markdown || !structured ?
-        <pre className="rounded-lg bg-surface p-4">{resume.content_markdown}</pre> :
-        <div className="stack gap-5 border-t pt-5">
-          <div>
-            {typeof candidate_name === 'string' && <h3 className="text-xl">{candidate_name}</h3>}
-            {typeof target_title === 'string' && <p className="font-medium">{target_title}</p>}
-            {typeof contact_line === 'string' && <p className="help mt-1">{contact_line}</p>}
-          </div>
-          {typeof summary === 'string' && summary && <p>{summary}</p>}
-          {Array.isArray(skills) && <Tags items={skills.filter(skill => typeof skill === 'string')} />}
-          {sections.map((section, i) => (
-            <section className="space-y-3" key={i}>
-              <h3>{section.heading}</h3>
-              <ul className="space-y-4">
-                {section.bullets.map((bullet, index) => (
-                  <li className="border-l-2 border-[#c9ded8] pl-4" key={index}>
-                    <p>{bullet.text}</p>
-                    <div className="actions mt-2 items-start">
-                      {bullet.evidence_ids.map(id => <EvidenceLink key={id} id={id} />)}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>}
-    </>
+    <div className="stack gap-6 border-t pt-5">
+      <header>
+        {candidate_name && <h3 className="text-xl">{candidate_name}</h3>}
+        {target_title && <p className="font-medium">{target_title}</p>}
+        <Details items={[contact_line, location]} />
+      </header>
+      {summary &&
+        <section className="space-y-2">
+          <h3>{copy.summary}</h3>
+          <p className="summary">{summary}</p>
+        </section>}
+      {!!(groups?.length || skills.length) &&
+        <section className="space-y-3">
+          <h3>{copy.skills}</h3>
+          {groups?.length ? groups.map((group, i) =>
+            <div className="actions gap-2" key={i}>
+              {group.category && <strong className="text-[.82rem]">
+                {group.category}<span aria-hidden="true">{copy.skillSeparator}</span>
+              </strong>}
+              <Tags items={group.skills} />
+            </div>) : <Tags items={skills} />}
+        </section>}
+      {!!work_experience?.length &&
+        <section className="stack border-t pt-4">
+          <h3>{copy.work}</h3>
+          {work_experience.map((item, i) =>
+            <div key={i} className="space-y-2">
+              <EntryHeading title={item.company} details={[item.role, item.location]} period={item.period} />
+              {item.summary && <p className="summary">{item.summary}</p>}
+            </div>)}
+        </section>}
+      {projects?.length ?
+        <section className="stack gap-5 border-t pt-4">
+          <h3>{copy.projects}</h3>
+          {projects.map((project, i) =>
+            <div key={i} className="space-y-3">
+              <EntryHeading title={project.title} details={[project.role_or_context]} period={project.period} />
+              <ResumeBullets bullets={project.bullets} />
+            </div>)}
+        </section> : sections.map((section, i) =>
+          <section key={i} className="stack border-t pt-4">
+            <h3>{section.heading}</h3>
+            <ResumeBullets bullets={section.bullets} />
+          </section>)}
+      {!!education?.length &&
+        <section className="stack border-t pt-4">
+          <h3>{copy.education}</h3>
+          {education.map((item, i) =>
+            <div key={i} className="space-y-2">
+              <EntryHeading title={item.school} details={[item.degree, item.major]} period={item.period} />
+              {!!item.highlights?.length &&
+                <ul className="list-disc space-y-1 pl-5">
+                  {item.highlights.map((line, j) => <li key={j}>{line}</li>)}
+                </ul>}
+            </div>)}
+        </section>}
+    </div>
   )
 }
 
@@ -125,19 +137,51 @@ function Exports({ resume }: { resume: ResumeVersionRead }) {
   )
 }
 
-export function ResumeViewer({ resume }: { resume: ResumeVersionRead }) {
-  const { t } = useI18n()
+export function ResumeViewer({ resume, onUpdate }: {
+  resume: ResumeVersionRead
+  onUpdate: (updated: ResumeVersionRead) => void
+}) {
+  const { t: { common, resume: copy } } = useI18n()
+  const [editing, setEditing] = useState(false)
+  const [markdown, setMarkdown] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const payload = readResumePayload(resume.structured_payload)
+
+  function updated(version: ResumeVersionRead) {
+    onUpdate(version)
+    setMarkdown(false)
+    setEditing(false)
+    setSaved(true)
+  }
+
   return (
     <article className="panel stack gap-5">
       <div className="actions justify-between">
         <h2>{resume.name}</h2>
-        {resume.match_score !== null && <span className="badge good">{t.common.match(resume.match_score)}</span>}
+        <div className="actions">
+          {saved && <span role="status" className="badge good">{copy.updated}</span>}
+          {resume.match_score !== null && <span className="badge good">{common.match(resume.match_score)}</span>}
+          {payload && !editing &&
+            <button type="button" className="btn small" onClick={() => { setSaved(false); setEditing(true) }}>
+              <Pencil size={14} />{copy.edit}
+            </button>}
+        </div>
       </div>
-      <Exports resume={resume} />
-      <ResumeBody resume={resume} />
-      <a className="link self-start" href={'#interviews/' + encodeURIComponent(resume.id)}>
-        <MessagesSquare size={16} />{t.resume.practice}
-      </a>
+      {editing && payload ?
+        <ResumeEditor resume={resume} payload={payload} onUpdate={updated} onCancel={() => setEditing(false)} /> :
+        <>
+          <Exports resume={resume} />
+          {payload && <div className="segment" role="group" aria-label={copy.view}>
+            <button aria-pressed={!markdown} onClick={() => setMarkdown(false)}>{copy.sources}</button>
+            <button aria-pressed={markdown} onClick={() => setMarkdown(true)}>Markdown</button>
+          </div>}
+          {markdown || !payload ?
+            <pre className="rounded-lg bg-surface p-4">{resume.content_markdown}</pre> :
+            <ResumeBody payload={payload} />}
+          <a className="link self-start" href={'#interviews/' + encodeURIComponent(resume.id)}>
+            <MessagesSquare size={16} />{copy.practice}
+          </a>
+        </>}
     </article>
   )
 }

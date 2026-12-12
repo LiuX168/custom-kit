@@ -1,5 +1,6 @@
 import { messages, readLocale, type Messages } from '../i18n'
 import type {
+  CandidateProfileRead, CandidateProfileUpdate,
   CommandApprovalRequest, DiagnosisRequest, DiagnosisResult, DiscoveryEvent, DiscoveryMessageRequest,
   DiscoverySessionCreate, DiscoverySessionRead, DiscoverySessionUpdate, DraftSaveRequest,
   EvidenceApprovalUpdate, EvidenceCreate,
@@ -241,6 +242,9 @@ export const api = {
     json<MetricPrompt[]>(url(`/evidence/${id(key)}/metric-prompts`, { lang })),
   deleteEvidence: (key: string) => json<void>(url(`/evidence/${id(key)}`), 'DELETE'),
 
+  getCandidateProfile: () => json<CandidateProfileRead>(url('/resumes/profile')),
+  updateCandidateProfile: (body: CandidateProfileUpdate) =>
+    json<CandidateProfileRead>(url('/resumes/profile'), 'PUT', body),
   diagnose: (body: DiagnosisRequest) => json<DiagnosisResult>(url('/resumes/diagnose'), 'POST', localized(body)),
   generateResume: (body: ResumeGenerateRequest) =>
     json<ResumeVersionRead>(url('/resumes/generate'), 'POST', localized(body)),

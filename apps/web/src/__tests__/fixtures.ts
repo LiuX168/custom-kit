@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import type {
-  EvidenceRead, InterviewQuestionRead, JDRead, RedactionPreviewResponse, ResumeVersionRead,
+  CandidateProfileRead, EvidenceRead, InterviewQuestionRead, JDRead, RedactionPreviewResponse, ResumeVersionRead,
   RoleProfileResponse, SystemStatus,
 } from '../api/types'
 
@@ -42,6 +42,10 @@ export const preview: RedactionPreviewResponse = {
   ],
 }
 
+export const candidateProfile: CandidateProfileRead = {
+  full_name: '', headline: '', contact_line: '', location: '', work_experience: [], education: [],
+}
+
 export const resume: ResumeVersionRead = {
   ...times, id: 'r1', name: 'Platform v1', target_jd_id: 'j1', match_score: 75,
   content_markdown: '# Casey', structured_payload: {
@@ -72,6 +76,7 @@ export function mockApi(overrides: Record<string, Handler> = {}) {
     'GET /evidence/e1': () => card,
     'GET /evidence/e1/metric-prompts': () => [],
     'GET /privacy/rules': () => [],
+    'GET /resumes/profile': () => candidateProfile,
     'GET /resumes': () => [resume],
     'GET /interviews': () => [question],
     ...overrides,

@@ -334,6 +334,36 @@ export interface DiagnosisResult {
   recommendations: string[]
 }
 
+export interface EducationItem {
+  school: string
+  degree?: string
+  major?: string
+  period?: string
+  highlights?: string[]
+}
+
+export interface WorkExperienceItem {
+  company: string
+  role: string
+  period?: string
+  location?: string
+  summary?: string
+}
+
+export interface CandidateProfileUpdate {
+  full_name?: string
+  headline?: string
+  contact_line?: string
+  location?: string
+  education?: EducationItem[]
+  work_experience?: WorkExperienceItem[]
+}
+
+export interface CandidateProfileRead extends Required<CandidateProfileUpdate> {
+  education: Required<EducationItem>[]
+  work_experience: Required<WorkExperienceItem>[]
+}
+
 export interface ResumeGenerateRequest extends Localized {
   name: string
   target_jd_id?: string | null
@@ -356,12 +386,29 @@ export interface ResumeSection {
   bullets: ResumeBullet[]
 }
 
+export interface SkillGroup {
+  category: string
+  skills: string[]
+}
+
+export interface ResumeProject {
+  title: string
+  role_or_context?: string
+  period?: string
+  bullets: ResumeBullet[]
+}
+
 export interface StructuredResumePayload extends Localized {
   candidate_name: string
   contact_line: string
+  location?: string
   target_title: string
   summary: string
   skills: string[]
+  skill_groups?: SkillGroup[]
+  work_experience?: WorkExperienceItem[]
+  projects?: ResumeProject[]
+  education?: EducationItem[]
   sections: ResumeSection[]
   matched_skills: string[]
   missing_skills: string[]
