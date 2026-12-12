@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import {
   ArrowRight, ArrowUpRight, BriefcaseBusiness, Cloud, Cpu, Database, FileText,
-  FolderLock, History, LockKeyhole, MessagesSquare, Plus, RefreshCw, ShieldCheck,
+  FolderLock, FolderSearch, History, LockKeyhole, MessagesSquare, Plus, RefreshCw, ShieldCheck,
 } from 'lucide-react'
 import { allPages, api } from '../api/client'
 import type { LLMTier, PrivacyApprovalStatus, SystemStatus } from '../api/types'
@@ -69,10 +69,11 @@ function EvidenceReview({ data }: { data?: Counts }) {
           ))}
         </div>
       </div>
-      <div className="border-t pt-4 text-[.81rem] text-muted">
+      <div className="actions justify-between border-t pt-4 text-[.81rem] text-muted">
         {data?.byStatus.pending_review ?
           <a href="#evidence/pending_review" className="link">{overview.pending} <ArrowRight size={15} /></a> :
           overview.approvedOnly}
+        <a href="#discovery" className="link"><FolderSearch size={15} />{overview.discover}</a>
       </div>
     </section>
   )

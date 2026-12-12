@@ -67,6 +67,7 @@ export function mockApi(overrides: Record<string, Handler> = {}) {
     'GET /system/audit-logs': () => [],
     'GET /jds': () => [job],
     'GET /jds/profile': () => profile,
+    'GET /discovery/sessions': () => [],
     'GET /evidence': () => [card],
     'GET /evidence/e1': () => card,
     'GET /evidence/e1/metric-prompts': () => [],

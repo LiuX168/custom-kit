@@ -8,7 +8,7 @@ import { card, job, mockApi, preview, profile, question, resume } from './fixtur
 const toggle = () => screen.getByRole('button', { name: '中文 / EN' })
 const preference = 'custom-kit-locale'
 
-it('defaults to Chinese across all six views and localizes model activity and dates', async () => {
+it('defaults to Chinese across all views and localizes model activity and dates', async () => {
   const user = userEvent.setup()
   mockApi({
     'GET /system/audit-logs': () => [{
@@ -31,7 +31,7 @@ it('defaults to Chinese across all six views and localizes model activity and da
   })
   expect(screen.getByText(date)).toBeTruthy()
   const nav = within(screen.getByRole('navigation', { name: '主导航' }))
-  for (const page of ['JD 收件箱', '证据母库', '简历工作台', '面试演练台', '隐私防火墙', '概览']) {
+  for (const page of ['JD 收件箱', '代码挖掘', '证据母库', '简历工作台', '面试演练台', '隐私防火墙', '概览']) {
     const link = nav.getByRole('link', { name: page })
     await user.click(link)
     expect(await screen.findByRole('heading', { level: 1, name: page })).toBeTruthy()

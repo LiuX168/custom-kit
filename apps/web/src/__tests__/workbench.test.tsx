@@ -6,7 +6,7 @@ import { job, mockApi, preview, profile, status } from './fixtures'
 
 beforeEach(() => localStorage.setItem('custom-kit-locale', 'en'))
 
-it('shows live posture, workspace totals and audit metadata and navigates all six views', async () => {
+it('shows live posture, workspace totals and audit metadata and navigates all views', async () => {
   const user = userEvent.setup()
   mockApi({
     'GET /system/audit-logs': () => [{
@@ -24,7 +24,7 @@ it('shows live posture, workspace totals and audit metadata and navigates all si
   const vault = screen.getByRole('link', { name: /Evidence cards/ })
   expect(await within(vault).findByText('1')).toBeTruthy()
   const nav = within(screen.getByRole('navigation'))
-  for (const page of ['JD Inbox', 'Evidence Vault', 'Privacy Firewall', 'Resume Studio', 'Interview Studio', 'Overview']) {
+  for (const page of ['JD Inbox', 'Code Discovery', 'Evidence Vault', 'Privacy Firewall', 'Resume Studio', 'Interview Studio', 'Overview']) {
     const link = nav.getByRole('link', { name: page })
     await user.click(link)
     expect(await screen.findByRole('heading', { level: 1, name: page })).toBeTruthy()

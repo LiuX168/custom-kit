@@ -223,6 +223,101 @@ export interface EvidenceScanResult {
   metric_prompts: MetricPrompt[]
 }
 
+export type DiscoveryPrivacyMode = 'cloud_direct' | 'cloud_redacted' | 'local_only'
+export type DiscoveryStatus = 'idle' | 'waiting_approval' | 'completed'
+export type DiscoveryEventRole = 'user' | 'assistant' | 'tool_call' | 'tool_result' | 'system'
+
+export interface PendingCommandApproval {
+  tool_call_id: string
+  repo: string
+  command: string
+  reason: string
+}
+
+export interface DraftEvidenceCard {
+  id: string
+  title: string
+  repo: string
+  summary: string
+  tech_stack: string[]
+  metrics: Record<string, string>
+  source_refs: string[]
+  saved_evidence_id: string | null
+}
+
+export interface DiscoveryMessage {
+  id: string
+  role: DiscoveryEventRole
+  content: string
+  tool_name: string | null
+  tool_call_id: string | null
+  tool_args: Record<string, unknown> | null
+  redacted_count: number
+  created_at: string
+}
+
+export interface DiscoverySessionCreate extends Localized {
+  title?: string | null
+  repo_paths: string[]
+  author_filter?: string | null
+  target_jd_id?: string | null
+  privacy_mode?: DiscoveryPrivacyMode
+  llm_provider?: CloudProviderName | null
+  auto_approve_commands?: boolean
+}
+
+export interface DiscoverySessionUpdate {
+  title?: string | null
+  author_filter?: string | null
+  target_jd_id?: string | null
+  privacy_mode?: DiscoveryPrivacyMode | null
+  llm_provider?: CloudProviderName | null
+  auto_approve_commands?: boolean | null
+}
+
+export interface DiscoveryMessageRequest extends Localized {
+  message: string
+  llm_provider?: CloudProviderName | null
+  max_steps?: number
+}
+
+export interface CommandApprovalRequest extends Localized {
+  approved: boolean
+  note?: string | null
+  llm_provider?: CloudProviderName | null
+  max_steps?: number
+}
+
+export interface DraftSaveRequest extends Localized {
+  title?: string | null
+  summary?: string | null
+  tech_stack?: string[] | null
+  metrics?: Record<string, string> | null
+  extra_aliases?: Record<string, string>
+}
+
+export interface DiscoverySessionRead extends RecordFields {
+  title: string
+  repo_paths: string[]
+  repo_aliases: Record<string, string>
+  author_filter: string | null
+  target_jd_id: string | null
+  privacy_mode: DiscoveryPrivacyMode
+  llm_provider: CloudProviderName | null
+  auto_approve_commands: boolean
+  status: DiscoveryStatus
+  messages: DiscoveryMessage[]
+  draft_cards: DraftEvidenceCard[]
+  pending_approval: PendingCommandApproval | null
+}
+
+export type DiscoveryEvent =
+  | { event: Exclude<DiscoveryEventRole, 'system'>; data: DiscoveryMessage }
+  | { event: 'draft_card'; data: DraftEvidenceCard }
+  | { event: 'approval_required'; data: PendingCommandApproval }
+  | { event: 'error'; data: { detail: string; error_code: string } }
+  | { event: 'done'; data: DiscoverySessionRead }
+
 export interface DiagnosisRequest extends Localized {
   jd_id?: string | null
   role_category?: string | null

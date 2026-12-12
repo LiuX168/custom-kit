@@ -119,3 +119,50 @@ describe('route and payload mapping', () => {
     },
   )
 })
+
+describe('discovery streams', () => {
+  it('decodes split UTF-8, CRLF and multiline data, ignoring comments and unknown events', async () => {
+    const bytes = new TextEncoder().encode(': heartbeat\r\nevent: future_event\r\ndata: skip\r\n\r\n'
+      + 'event: error\r\ndata: {"detail":"连接中断",\r\ndata: "error_code":"OFFLINE"}')
+    const stream = new ReadableStream({
+      start(controller) {
+        for (const byte of bytes) controller.enqueue(Uint8Array.of(byte))
+        controller.close()
+      },
+    })
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(stream))
+    const listener = vi.fn()
+    await api.streamDiscoveryApproval('s/1', { approved: false, lang: 'en' }, listener)
+    expect(listener).toHaveBeenCalledExactlyOnceWith({
+      event: 'error', data: { detail: '连接中断', error_code: 'OFFLINE' },
+    })
+    expect(fetch).toHaveBeenCalledWith('/api/v1/discovery/sessions/s%2F1/approve-command/stream',
+      expect.objectContaining({
+        method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+        body: JSON.stringify({ approved: false, lang: 'en' }),
+      }))
+  })
+
+  it('distinguishes HTTP errors, malformed frames and an incomplete stream', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(Response.json({ detail: 'Session not found' }, { status: 404 }))
+      .mockResolvedValueOnce(new Response('event: user\ndata: invalid\n\n'))
+      .mockResolvedValueOnce(new Response('event: done\ndata: {}\n\n'))
+      .mockResolvedValueOnce(new Response(': heartbeat\n\n'))
+      .mockResolvedValueOnce(new Response(null))
+    const send = () => api.streamDiscoveryMessage('session', { message: 'Hello' }, vi.fn())
+    await expect(send()).rejects.toMatchObject({ status: 404, message: 'Session not found' })
+    await expect(send()).rejects.toThrow(/JSON/)
+    await expect(send()).rejects.toThrow(/连接中断/)
+    await expect(send()).rejects.toThrow(/连接中断/)
+    await expect(send()).rejects.toThrow(/连接中断/)
+  })
+
+  it('preserves an abort before opening a stream', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    await expect(api.streamDiscoveryMessage('s', { message: 'Hello' }, vi.fn(), controller.signal))
+      .rejects.toMatchObject({ name: 'AbortError' })
+    expect(fetch).not.toHaveBeenCalled()
+  })
+})

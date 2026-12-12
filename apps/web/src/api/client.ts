@@ -1,6 +1,8 @@
 import { messages, readLocale, type Messages } from '../i18n'
 import type {
-  DiagnosisRequest, DiagnosisResult, EvidenceApprovalUpdate, EvidenceCreate,
+  CommandApprovalRequest, DiagnosisRequest, DiagnosisResult, DiscoveryEvent, DiscoveryMessageRequest,
+  DiscoverySessionCreate, DiscoverySessionRead, DiscoverySessionUpdate, DraftSaveRequest,
+  EvidenceApprovalUpdate, EvidenceCreate,
   EvidenceRead, EvidenceScanResult, EvidenceSourceType, EvidenceUpdate, GitScanRequest,
   InterviewGenerateRequest, InterviewPracticeFeedback, InterviewPracticeRequest, InterviewQuestionRead,
   InterviewQuestionUpdate, InterviewRetrospectiveRequest, InterviewRetrospectiveResult,
@@ -43,18 +45,21 @@ function errorDetail(detail: unknown): string | undefined {
   }).join(' · ')
 }
 
-async function request(endpoint: string, method = 'GET', payload?: unknown) {
+async function request(endpoint: string, method = 'GET', payload?: unknown, stream?: { signal?: AbortSignal }) {
+  stream?.signal?.throwIfAborted()
   let response: Response
   try {
     response = await fetch(endpoint, {
       method,
       cache: 'no-store',
+      signal: stream?.signal,
       ...(payload !== undefined && {
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(stream && { Accept: 'text/event-stream' }) },
         body: JSON.stringify(payload),
       }),
     })
   } catch {
+    stream?.signal?.throwIfAborted()
     throw new ApiError(t => t.errors.offline, 0)
   }
   if (!response.ok) {
@@ -96,6 +101,93 @@ function localized<T extends { lang?: Locale }>(body: T) {
   return { ...body, lang: body.lang ?? readLocale() }
 }
 
+const sessions = '/discovery/sessions'
+const sessionUrl = (key: string, suffix = '') => url(`${sessions}/${id(key)}${suffix}`)
+type DiscoveryListener = (event: DiscoveryEvent) => void
+const discoveryEvents = new Set<string>([
+  'user', 'tool_call', 'tool_result', 'draft_card', 'approval_required', 'assistant', 'error', 'done',
+] satisfies DiscoveryEvent['event'][])
+
+function discoveryFrame(event: string, lines: string[], status: number): DiscoveryEvent | undefined {
+  if (!lines.length || !discoveryEvents.has(event)) return
+  let data
+  try {
+    data = JSON.parse(lines.join('\n'))
+  } catch {
+    throw new ApiError(t => t.errors.json, status)
+  }
+  // Never replace a working session with a partial or missing final snapshot.
+  if (!data || typeof data !== 'object' || Array.isArray(data)
+    || (event === 'done' && (!data.id || !Array.isArray(data.messages) || !Array.isArray(data.draft_cards)))
+    || (event === 'error' && typeof data.detail !== 'string')) {
+    throw new ApiError(t => t.errors.stream, status)
+  }
+  return { event, data } as DiscoveryEvent
+}
+
+async function streamDiscovery(endpoint: string, body: DiscoveryMessageRequest | CommandApprovalRequest,
+  onEvent: DiscoveryListener, signal?: AbortSignal) {
+  const response = await request(endpoint, 'POST', localized(body), { signal })
+  const interrupted = () => new ApiError(t => t.errors.stream, response.status)
+  if (!response.body) throw interrupted()
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  const cancel = () => { void reader.cancel().catch(() => {}) }
+  signal?.addEventListener('abort', cancel, { once: true })
+  let buffer = ''
+  let event = ''
+  let data: string[] = []
+  let failed = false
+  try {
+    signal?.throwIfAborted()
+    for (;;) {
+      const { done, value } = await reader.read().catch(() => {
+        signal?.throwIfAborted()
+        throw interrupted()
+      })
+      signal?.throwIfAborted()
+      // Preserve incomplete UTF-8 characters, lines and CRLF pairs across reads.
+      buffer += decoder.decode(value, { stream: !done })
+      if (done) buffer += '\n\n'
+      const lines = buffer.split(/\r\n|\n|\r(?!$)/)
+      buffer = lines.pop()!
+      for (const line of lines) {
+        if (line.startsWith('event:')) event = line.slice(6).trim()
+        else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''))
+        else if (!line) {
+          const frame = discoveryFrame(event, data, response.status)
+          event = ''
+          data = []
+          if (!frame) continue
+          onEvent(frame)
+          signal?.throwIfAborted()
+          if (frame.event === 'done') return
+          // A provider error can still be followed by a persisted session snapshot.
+          if (frame.event === 'error') failed = true
+        }
+      }
+      if (done) {
+        if (!failed) throw interrupted()
+        return
+      }
+    }
+  } finally {
+    signal?.removeEventListener('abort', cancel)
+    cancel()
+    reader.releaseLock()
+  }
+}
+
+export function streamDiscoveryMessage(sessionId: string, body: DiscoveryMessageRequest,
+  onEvent: DiscoveryListener, signal?: AbortSignal) {
+  return streamDiscovery(sessionUrl(sessionId, '/messages/stream'), body, onEvent, signal)
+}
+
+export function streamDiscoveryApproval(sessionId: string, body: CommandApprovalRequest,
+  onEvent: DiscoveryListener, signal?: AbortSignal) {
+  return streamDiscovery(sessionUrl(sessionId, '/approve-command/stream'), body, onEvent, signal)
+}
+
 export const api = {
   health: () => json<{ status: string; version: string }>(url('/health')),
   status: () => json<SystemStatus>(url('/system/status')),
@@ -113,6 +205,18 @@ export const api = {
   deleteJD: (key: string) => json<void>(url(`/jds/${id(key)}`), 'DELETE'),
   profile: (role_category?: string, location?: string, lang = readLocale()) =>
     json<RoleProfileResponse>(url('/jds/profile', { role_category, location, lang })),
+
+  listDiscoverySessions: (query?: Page) => json<DiscoverySessionRead[]>(url(sessions, query)),
+  getDiscoverySession: (key: string) => json<DiscoverySessionRead>(sessionUrl(key)),
+  createDiscoverySession: (body: DiscoverySessionCreate) =>
+    json<DiscoverySessionRead>(url(sessions), 'POST', localized(body)),
+  updateDiscoverySession: (key: string, body: DiscoverySessionUpdate) =>
+    json<DiscoverySessionRead>(sessionUrl(key), 'PATCH', body),
+  deleteDiscoverySession: (key: string) => json<void>(sessionUrl(key), 'DELETE'),
+  saveDiscoveryDraft: (key: string, draftId: string, body: DraftSaveRequest = {}) =>
+    json<EvidenceScanResult>(sessionUrl(key, `/drafts/${id(draftId)}/save`), 'POST', localized(body)),
+  streamDiscoveryMessage,
+  streamDiscoveryApproval,
 
   listRules: (enabled_only?: boolean) =>
     json<PrivacyRuleRead[]>(url('/privacy/rules', { enabled_only })),

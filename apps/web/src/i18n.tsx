@@ -44,7 +44,7 @@ function dictionary(zh: boolean) {
   }
   const tasks = {
     jd_parse: '解析 JD', resume_tailor: '定制简历', interview_generate: '生成面试题',
-    interview_practice: '模拟面试点评',
+    interview_practice: '模拟面试点评', repo_discovery_agent: '代码挖掘',
   }
   const findings = {
     secret: '密钥或凭据', internal_url: '内部地址', email: '电子邮箱',
@@ -54,6 +54,8 @@ function dictionary(zh: boolean) {
     'Approve at least one evidence card first.': '请先在证据母库中审核放行至少一张卡片。',
     'A rule with this pattern already exists.': '已存在匹配内容相同的规则。',
     'Provide an existing local repository directory.': '请填写有效的本地仓库目录。',
+    'Provide at least one existing local repository directory.': '请填写至少一个有效的本地仓库目录。',
+    'No pending command approval in this session.': '当前会话没有待批准的命令。',
     'Cannot read the specified local Git repository.': '无法读取指定的本地 Git 仓库。',
     'Metric names must be distinct after redaction.': '脱敏后的指标名称不能重复。',
     'Install Chrome, Chromium or Edge, or set CK_PDF_BROWSER_PATH.': '请安装 Chrome、Chromium 或 Edge，或设置 CK_PDF_BROWSER_PATH。',
@@ -71,7 +73,8 @@ function dictionary(zh: boolean) {
     nav: {
       workspace: msg('工作区', 'Workspace'), preparation: msg('求职准备', 'Preparation'),
       system: msg('系统', 'System'), overview: msg('概览', 'Overview'),
-      jobs: msg('JD 收件箱', 'JD Inbox'), evidence: msg('证据母库', 'Evidence Vault'),
+      jobs: msg('JD 收件箱', 'JD Inbox'), discovery: msg('代码挖掘', 'Code Discovery'),
+      evidence: msg('证据母库', 'Evidence Vault'),
       resumes: msg('简历工作台', 'Resume Studio'), interviews: msg('面试演练台', 'Interview Studio'),
       privacy: msg('隐私防火墙', 'Privacy Firewall'), skip: msg('跳到正文', 'Skip to content'),
       menu: msg('展开或收起导航', 'Toggle navigation'), main: msg('主导航', 'Main'),
@@ -109,12 +112,14 @@ function dictionary(zh: boolean) {
       unexpected: msg('操作失败，请重试。', 'Something went wrong. Please retry.'),
       offline: msg('无法连接到 API。请确认 custom-kit 已启动后重试。', 'Cannot reach the API. Check that custom-kit is running and retry.'),
       json: msg('未收到有效的 JSON 响应，请检查 API 地址。', 'Expected JSON from custom-kit. Check the API address.'),
+      stream: msg('连接中断，未收到完整的挖掘结果。请检查会话后重试。', 'The stream ended early. Check the session before retrying.'),
       http: (status: number) => msg(`API 请求失败（HTTP ${status}）。`, `The API request failed (HTTP ${status}).`),
       detail: (text: string, code?: string) => {
         if (!zh) return text
         if (code === 'PRIVACY_POLICY_VIOLATION') return '隐私策略已拦截此操作，请检查关联证据是否均已审核放行。'
         if (code === 'RESOURCE_NOT_FOUND') return '找不到对应的记录，请刷新后重试。'
         if (code === 'LLM_PROVIDER_ERROR') return '模型调用失败，请检查服务配置或改用本地处理。'
+        if (text.startsWith('Repository directory does not exist: ')) return '仓库目录不存在，请检查 API 所在主机上的路径。'
         if (text.startsWith('Invalid privacy rule regex:')) return '脱敏规则的正则表达式无效，请检查语法。'
         return label(knownErrors, text)
       },
@@ -131,6 +136,7 @@ function dictionary(zh: boolean) {
         resumes: msg('简历版本', 'Resume versions'), interviews: msg('面试题', 'Interview questions'),
       },
       review: msg('证据审核', 'Evidence review'), openVault: msg('打开母库', 'Open vault'),
+      discover: msg('从代码挖掘证据', 'Find evidence in code'),
       total: msg('卡片总数', 'Total cards'), pending: msg('查看待审核卡片', 'Review pending cards'),
       approvedOnly: msg('岗位诊断和简历生成仅使用已放行的卡片。', 'Only approved cards are used for diagnosis and resumes.'),
       system: msg('系统与隐私', 'System & privacy'),
@@ -185,6 +191,58 @@ function dictionary(zh: boolean) {
       required: msg('必备技能', 'Required'), preferred: msg('加分项', 'Preferred'),
       responsibilities: msg('工作职责', 'Responsibilities'), original: msg('原始职位描述', 'Original description'),
       parse: msg('解析 JD', 'Parse JD'),
+    },
+    discovery: {
+      description: msg('和助手一起梳理本地仓库，核实个人贡献，提炼有出处的项目亮点。', 'Explore local repositories, verify your contributions and turn project highlights into evidence.'),
+      sessions: msg('已保存的会话', 'Saved sessions'), new: msg('新建挖掘会话', 'New discovery session'),
+      empty: msg('暂无挖掘会话', 'No discovery sessions yet'),
+      start: msg('添加本地仓库，开始第一次代码挖掘。', 'Add a local repository to start exploring.'),
+      create: msg('创建会话', 'Create session'), creating: msg('创建中…', 'Creating…'),
+      title: msg('会话名称（选填）', 'Session title (optional)'),
+      titleHint: msg('默认使用仓库名', 'Defaults to repository names'),
+      repos: (n: number) => msg(`${n} 个仓库`, `${n} repo${n === 1 ? '' : 's'}`),
+      path: (n: number) => msg(`仓库路径 ${n}`, `Repository path ${n}`),
+      pathsHint: msg('请填写 API 所在主机上的本地目录，最多 10 个。', 'Use local directories on the API host. Add up to 10 repositories.'),
+      addRepo: msg('添加仓库', 'Add repository'),
+      removeRepo: (n: number) => msg(`移除仓库 ${n}`, `Remove repository ${n}`),
+      noJD: msg('不关联 JD', 'No target JD'),
+      privacy: msg('隐私模式', 'Privacy mode'),
+      modes: {
+        cloud_direct: msg('开源/个人仓库 · 原文发云端（自动拦截密钥文件）', 'Open-source or personal · Send original text to the cloud. Secret files are blocked.'),
+        cloud_redacted: msg('闭源敏感仓库 · 工具输出自动脱敏后发云端', 'Private or sensitive · Redact tool output before sending it to the cloud.'),
+        local_only: msg('极密仓库 · 仅本地模型', 'Highly confidential · Use only the local model.'),
+      },
+      badges: {
+        cloud_direct: msg('云端原文', 'Cloud · original'), cloud_redacted: msg('云端脱敏', 'Cloud · redacted'),
+        local_only: msg('仅本地模型', 'Local only'),
+      },
+      cloudHint: msg('两种云端模式都会向模型提供仓库路径、作者筛选条件和目标 JD 节选。', 'Both cloud modes share repository paths, the author filter and a target JD excerpt with the model.'),
+      autoApprove: msg('自动允许只读测试命令', 'Auto-approve read-only test commands'),
+      commandHint: msg('测试可能运行仓库中的代码。请仅对可信仓库开启自动批准。', 'Tests can run repository code. Use automatic approval only for repositories you trust.'),
+      status: { idle: msg('就绪', 'Ready'), waiting_approval: msg('待批准', 'Awaiting approval'), completed: msg('已完成', 'Completed') },
+      starters: msg('从哪里开始？', 'Where should we start?'),
+      architecture: msg('梳理核心架构与我主导的模块', 'Map the architecture and the modules I led'),
+      match: msg('结合目标 JD 挖掘高匹配项目亮点', 'Find project highlights that match the target JD'),
+      history: msg('根据 Git 提交记录核实我的贡献', 'Check my contributions against Git history'),
+      testing: msg('检查测试体系并梳理可量化成果', 'Review tests and identify measurable results'),
+      timeline: msg('挖掘记录', 'Discovery timeline'), assistant: msg('挖掘助手', 'Discovery agent'),
+      user: msg('你', 'You'), system: msg('系统', 'System'),
+      tool: msg('工具', 'Tool'), args: msg('调用参数', 'Arguments'), output: msg('输出预览', 'Output preview'),
+      redacted: (n: number) => msg(`已脱敏 ${n} 处`, `${n} redaction${n === 1 ? '' : 's'}`),
+      running: msg('正在探查代码库…', 'Exploring repositories…'),
+      cancelled: msg('已停止接收结果。已发送的命令可能仍在运行。', 'Stopped receiving results. Commands already sent may still be running.'),
+      approval: msg('确认执行命令', 'Review command'), reason: msg('执行原因', 'Reason'),
+      note: msg('备注（选填）', 'Note (optional)'), approve: msg('批准并执行', 'Approve and run'),
+      deny: msg('拒绝并继续', 'Decline and continue'),
+      message: msg('发送给挖掘助手的消息', 'Message the discovery agent'),
+      placeholder: msg('指定探查方向、纠正贡献归属，或补充实测指标…', 'Ask about a module, clarify your role or add real metrics…'),
+      shortcut: msg('Ctrl / ⌘ + Enter 发送', 'Ctrl / ⌘ + Enter to send'), send: msg('发送', 'Send'),
+      drafts: msg('证据草稿', 'Draft evidence cards'), noDrafts: msg('暂无草稿', 'No drafts yet'),
+      draftsHint: msg('助手提炼的项目亮点会显示在这里。核实内容和来源后即可保存到证据母库。', 'Project highlights appear here as the agent works. Check the details and sources before saving.'),
+      sources: msg('来源', 'Sources'), summary: msg('摘要', 'Summary'),
+      stackHint: msg('用逗号分隔，如 Go, Redis', 'Separate with commas, e.g. Go, Redis'),
+      edit: msg('编辑草稿', 'Edit draft'), save: msg('保存到证据母库', 'Save to Evidence Vault'),
+      saved: msg('已入库（待审核）', 'Saved · pending review'),
     },
     evidence: {
       description: msg('汇集项目经历，核对脱敏结果，决定哪些内容可以使用。', 'Collect project work, check redactions and decide what can be used.'),

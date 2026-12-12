@@ -16,25 +16,26 @@ export function pairs(fields: FormData, errors: Messages['errors']): Record<stri
   return result
 }
 
-export function ExtraFields({ aliases = false }: { aliases?: boolean }) {
-  const [rows, setRows] = useState<number[]>([])
+export function ExtraFields({ aliases = false, initial = {} }: { aliases?: boolean; initial?: Record<string, string> }) {
+  const [rows, setRows] = useState(() => Object.entries(initial).map(([name, value], id) => ({ id, name, value })))
   const { t: { common, evidence } } = useI18n()
   return (
-    <div className="stack items-start gap-2">
-      {rows.map((id, i) => (
+    <div className="stack @container items-start gap-2">
+      {rows.map(({ id, name, value }, i) => (
         <div className="flex w-full items-end gap-1.5" key={id}>
-          <div className="field-row flex-1 gap-2">
+          <div className="grid min-w-0 flex-1 gap-2 @sm:grid-cols-2">
             <label className="field">{aliases ? evidence.originalTerm : evidence.metricName}
-              <input name="key" required placeholder={aliases ? evidence.internal : evidence.throughput} />
+              <input name="key" required defaultValue={name} placeholder={aliases ? evidence.internal : evidence.throughput} />
             </label>
             <label className="field">{aliases ? common.replacement : evidence.value}
-              <input name="value" required placeholder={aliases ? '[PROJECT]' : evidence.valueHint} />
+              <input name="value" required defaultValue={value} placeholder={aliases ? '[PROJECT]' : evidence.valueHint} />
             </label>
           </div>
-          <Close label={evidence.remove(aliases, i + 1)} onClick={() => setRows(rows.filter(row => row !== id))} />
+          <Close label={evidence.remove(aliases, i + 1)} onClick={() => setRows(rows.filter(row => row.id !== id))} />
         </div>
       ))}
-      <button type="button" className="link" onClick={() => setRows([...rows, (rows.at(-1) ?? 0) + 1])}>
+      <button type="button" className="link"
+        onClick={() => setRows([...rows, { id: (rows.at(-1)?.id ?? -1) + 1, name: '', value: '' }])}>
         <Plus size={15} />{aliases ? evidence.addAlias : evidence.addMetric}
       </button>
     </div>
