@@ -34,7 +34,11 @@ def role_from_title(title: str) -> str | None:
             r"\bsdet\b|\bengineer in test\b|\b(?:quality|test|qa)(?: automation)? engineer\b"
             r"|测试开发|测试工程|测开",
         ),
-        ("ai_engineer", r"\b(?:ai|llm|ml)[- _]engineer\b|大模型|人工智能|算法工程"),
+        (
+            "ai_engineer",
+            r"\b(?:ai|llm|ml)[- _]engineer\b|\bai\s*agent\b|"
+            r"大模型|人工智能|算法工程|智能体|ai\s*(?:应用|开发|研发)",
+        ),
         ("backend", r"\bback[- _]?end\b|后端|服务端"),
     ):
         if re.search(pattern, title, re.I):
