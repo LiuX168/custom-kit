@@ -131,23 +131,27 @@ function clamp(value: string, max: number): string {
   return Array.from(value).slice(0, max).join("").trim();
 }
 
+export class MissingDescriptionError extends Error {}
+export const UNTITLED_JOB = "Untitled job";
+export const UNKNOWN_COMPANY = "Unknown";
+
 export function extractJobDescription(doc: Document, url: string): JDCreate {
   const hostname = new URL(url).hostname;
   const site = Object.entries(sites).find(([domain]) =>
     hostname === domain || hostname.endsWith("." + domain),
   )?.[1] ?? { title: [], company: [], description: [] };
-  const title = clamp(normalize(firstText(doc, [...site.title, "h1"]) || doc.title) || "Untitled job", 200);
+  const title = clamp(normalize(firstText(doc, [...site.title, "h1"]) || doc.title) || UNTITLED_JOB, 200);
   const company = firstText(doc, [
     ...site.company, '[itemprop="hiringOrganization"]', 'meta[name="company"]', 'meta[property="og:site_name"]',
   ]);
   const rawContent = firstText(doc, [...site.description, "main", "article", "body"], 10);
   if (!rawContent) {
-    throw new Error("No description found. Expand the full listing and reopen the clipper.");
+    throw new MissingDescriptionError("No description found.");
   }
   const role = inferRoleCategory(title, rawContent);
   return {
     title,
-    company: clamp(normalize(company) || "Unknown", 200),
+    company: clamp(normalize(company) || UNKNOWN_COMPANY, 200),
     role_category: role,
     source_type: "browser_extension",
     source_url: clamp(url, 1000),

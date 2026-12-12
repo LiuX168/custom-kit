@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>custom-kit JD Clipper</title>
+    <title data-en="custom-kit JD Clipper">custom-kit 职位剪藏</title>
     <link rel="stylesheet" href="popup.css">
     <script src="popup.js" defer></script>
   </head>
@@ -14,40 +14,44 @@
         <path d="M12 8h10v17l-6-4-6 4V8h2M13 13h6m-6 4h4" fill="none"
               stroke="white" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
       </svg>
-      <h1>JD Clipper</h1>
+      <h1 data-en="JD Clipper">职位剪藏</h1>
       <span id="source"></span>
+      <button id="locale" type="button" disabled>
+        <span lang="zh">中文</span> / <span lang="en">EN</span>
+      </button>
     </header>
-    <form id="clip" autocomplete="off">
+    <form id="clip" autocomplete="off" novalidate>
       <fieldset id="preview" disabled>
-        <label>Title
+        <label><span data-en="Title">职位名称</span>
           <input id="title" maxlength="200" required>
         </label>
         <div class="row">
-          <label>Company
-            <input id="company" maxlength="200" placeholder="Unknown">
+          <label><span data-en="Company">公司</span>
+            <input id="company" maxlength="200" placeholder="未知">
           </label>
-          <label>Role category
+          <label><span data-en="Role category">岗位类别</span>
             <select id="role">
-              <option value="sdet">SDET</option>
-              <option value="backend">Backend</option>
-              <option value="frontend">Frontend</option>
-              <option value="fullstack">Full stack</option>
-              <option value="ai_engineer">AI engineer</option>
+              <option value="sdet" data-en="SDET">测试开发 (SDET)</option>
+              <option value="backend" data-en="Backend">后端开发</option>
+              <option value="frontend" data-en="Frontend">前端开发</option>
+              <option value="fullstack" data-en="Full stack">全栈开发</option>
+              <option value="ai_engineer" data-en="AI engineer">AI 工程师</option>
             </select>
           </label>
         </div>
-        <label>Tags <span>Separate with commas</span>
+        <label><span data-en="Tags">标签</span>
+          <span class="hint" data-en="Separate with commas">用中文或英文逗号分隔</span>
           <input id="tags">
         </label>
-        <label>Raw content
+        <label><span data-en="Raw content">职位描述原文</span>
           <textarea id="content" rows="6" required minlength="10"></textarea>
         </label>
       </fieldset>
-      <label class="connection">Local API
+      <label class="connection"><span data-en="Local API">本地 API</span>
         <input id="api-base-url" type="url" value="http://127.0.0.1:8000" required spellcheck="false">
       </label>
-      <button type="submit" disabled>Clip to custom-kit</button>
-      <p id="status" role="status">Reading this tab…</p>
+      <button type="submit" data-en="Clip to custom-kit" disabled>剪藏到 custom-kit</button>
+      <p id="status" role="status" data-en="Reading this tab…">正在读取当前页面…</p>
     </form>
   </body>
 </html>

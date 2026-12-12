@@ -1,6 +1,6 @@
-import { extractJobDescription, type JDCreate } from "./extractors";
+import { extractJobDescription, MissingDescriptionError, type JDCreate } from "./extractors";
 
-export type ExtractionResult = JDCreate | { error: string };
+export type ExtractionResult = JDCreate | { error: "noDescription" | "unreadable" };
 
 function onMessage(
   message: { type?: string },
@@ -13,7 +13,7 @@ function onMessage(
   try {
     respond(extractJobDescription(document, window.location.href));
   } catch (error) {
-    respond({ error: error instanceof Error ? error.message : "Could not read this listing." });
+    respond({ error: error instanceof MissingDescriptionError ? "noDescription" : "unreadable" });
   }
 }
 

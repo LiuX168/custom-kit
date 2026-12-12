@@ -1,7 +1,11 @@
 import type { ExtractionResult } from "./content";
-import type { JDCreate, RoleCategory } from "./extractors";
+import { UNKNOWN_COMPANY, UNTITLED_JOB, type JDCreate, type RoleCategory } from "./extractors";
+
+type Locale = "zh" | "en";
+type Copy = Record<Locale, string>;
 
 const form = document.querySelector<HTMLFormElement>("#clip")!;
+const toggle = document.querySelector<HTMLButtonElement>("#locale")!;
 const preview = document.querySelector<HTMLFieldSetElement>("#preview")!;
 const source = document.querySelector<HTMLElement>("#source")!;
 const title = document.querySelector<HTMLInputElement>("#title")!;
@@ -10,14 +14,49 @@ const role = document.querySelector<HTMLSelectElement>("#role")!;
 const tags = document.querySelector<HTMLInputElement>("#tags")!;
 const content = document.querySelector<HTMLTextAreaElement>("#content")!;
 const api = document.querySelector<HTMLInputElement>("#api-base-url")!;
-const submit = document.querySelector<HTMLButtonElement>("button")!;
+const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
 const status = document.querySelector<HTMLElement>("#status")!;
-const reviewMessage = "Review the listing before saving it locally.";
+const reviewMessage = { zh: "请核对职位信息，确认后保存到本机。", en: "Review the listing before saving it locally." };
+let locale: Locale = "zh";
 
-function show(message: string, state: "info" | "error" | "success" = "info"): void {
-  status.textContent = message;
+// Only replace captions. Draft values and the current save state survive a language change.
+const captions = new Map<HTMLElement, Copy>();
+for (const element of document.querySelectorAll<HTMLElement>("[data-en]")) {
+  captions.set(element, { zh: element.textContent!, en: element.dataset.en! });
+}
+const clipLabel = captions.get(submit)!;
+
+function setCaption(element: HTMLElement, text: Copy): void {
+  captions.set(element, text);
+  element.textContent = text[locale];
+}
+
+function setLocale(next: Locale): void {
+  locale = next;
+  document.documentElement.lang = locale;
+  for (const [element, text] of captions) element.textContent = text[locale];
+  title.placeholder = locale === "zh" ? "未命名职位" : UNTITLED_JOB;
+  company.placeholder = locale === "zh" ? "未知" : UNKNOWN_COMPANY;
+  toggle.title = locale === "zh" ? "切换到英文" : "Switch to Chinese";
+  toggle.setAttribute("aria-label", toggle.title);
+}
+
+function show(message: Copy, state: "info" | "error" | "success" = "info"): void {
+  setCaption(status, message);
   status.dataset.state = state;
 }
+
+toggle.addEventListener("click", async () => {
+  setLocale(locale === "zh" ? "en" : "zh");
+  try {
+    await chrome.storage.local.set({ uiLocale: locale });
+  } catch {
+    show({
+      zh: "无法保存语言偏好，请检查 Chrome 扩展存储。",
+      en: "Could not save the language. Check Chrome extension storage.",
+    }, "error");
+  }
+});
 
 function localApiBase(): string | null {
   try {
@@ -32,7 +71,10 @@ function localApiBase(): string | null {
   } catch {
     // Show the same guidance for malformed and non-local URLs.
   }
-  show("Use a local HTTP or HTTPS URL such as http://127.0.0.1:8000.", "error");
+  show({
+    zh: "请输入本地 HTTP 或 HTTPS 地址，例如 http://127.0.0.1:8000。",
+    en: "Use a local HTTP or HTTPS URL such as http://127.0.0.1:8000.",
+  }, "error");
   return null;
 }
 
@@ -44,36 +86,57 @@ api.addEventListener("change", async () => {
   try {
     await chrome.storage.local.set({ apiBaseUrl });
   } catch {
-    show("Could not remember the API address. Check Chrome extension storage.", "error");
+    show({
+      zh: "无法保存 API 地址，请检查 Chrome 扩展存储。",
+      en: "Could not remember the API address. Check Chrome extension storage.",
+    }, "error");
   }
 });
 
 async function openPopup(): Promise<void> {
-  const settings = await chrome.storage.local.get("apiBaseUrl").catch(() => null);
+  const settings = await chrome.storage.local.get(["apiBaseUrl", "uiLocale"]).catch(() => null);
+  setLocale(settings?.uiLocale === "en" ? "en" : "zh");
+  toggle.disabled = false;
   if (typeof settings?.apiBaseUrl === "string") api.value = settings.apiBaseUrl;
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (tab?.id === undefined) throw new Error("No active tab");
   await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
   const result: ExtractionResult = await chrome.tabs.sendMessage(tab.id, { type: "EXTRACT_JD" });
   if ("error" in result) {
-    show(result.error, "error");
+    show(result.error === "noDescription" ? {
+      zh: "未找到职位描述，请展开完整内容后重新打开剪藏工具。",
+      en: "No description found. Expand the full listing and reopen the clipper.",
+    } : {
+      zh: "无法读取该职位，请刷新页面后重试。",
+      en: "Could not read this listing. Refresh the page and try again.",
+    }, "error");
     return;
   }
 
   source.textContent = new URL(result.source_url).hostname;
   source.title = result.source_url;
-  title.value = result.title;
-  company.value = result.company;
+  // Show extracted defaults as localized placeholders, keeping the API values unchanged.
+  title.required = result.title !== UNTITLED_JOB;
+  title.value = title.required ? result.title : "";
+  company.value = result.company === UNKNOWN_COMPANY ? "" : result.company;
   role.value = result.role_category;
   tags.value = result.tags.join(", ");
   content.value = result.raw_content;
   preview.disabled = false;
   submit.disabled = false;
   if (settings) show(reviewMessage);
-  else show("Could not read settings. Check the default API address before saving.", "error");
+  else show({
+    zh: "无法读取设置，请在保存前确认默认 API 地址。",
+    en: "Could not read settings. Check the default API address before saving.",
+  }, "error");
 }
 
-async function createJD(baseUrl: string, payload: JDCreate): Promise<string> {
+const fieldNames = new Map([
+  ["title", "职位名称"], ["company", "公司名称"], ["role_category", "岗位类别"], ["tags", "标签"],
+  ["raw_content", "职位描述"], ["source_url", "来源网址"], ["source_type", "来源类型"],
+]);
+
+async function createJD(baseUrl: string, payload: JDCreate): Promise<string | Copy> {
   let response: Response;
   try {
     response = await fetch(baseUrl + "/api/v1/jds", {
@@ -85,19 +148,29 @@ async function createJD(baseUrl: string, payload: JDCreate): Promise<string> {
       body: JSON.stringify(payload),
     });
   } catch {
-    throw new Error("Cannot reach custom-kit. Check the local API address and that the server is running.");
+    return {
+      zh: "无法连接到 custom-kit，请检查本地 API 地址并确认服务已启动。",
+      en: "Cannot reach custom-kit. Check the local API address and that the server is running.",
+    };
   }
   const body = await response.json().catch(() => null);
   if (!response.ok) {
     const detail = body?.detail;
     const issue = Array.isArray(detail) ? detail[0] : null;
-    const reason = issue?.msg
-      ? [issue.loc?.at(-1), issue.msg].filter(Boolean).join(" — ")
+    const field = Array.isArray(issue?.loc) ? issue.loc.at(-1) : undefined;
+    const reason = typeof issue?.msg === "string"
+      ? [field, issue.msg].filter(Boolean).join(" — ")
       : typeof detail === "string" ? detail : "Check the API address and listing fields.";
-    throw new Error("API error (" + response.status + ") " + reason);
+    return {
+      zh: `API 错误（${response.status}），请检查${fieldNames.get(field) ?? "本地 API 地址和职位信息"}。`,
+      en: `API error (${response.status}) ${reason}`,
+    };
   }
   if (typeof body?.id !== "string" || !body.id) {
-    throw new Error("No JD ID returned. Check the saved listings before retrying.");
+    return {
+      zh: "未收到职位 ID，请先查看已保存的职位，避免重复剪藏。",
+      en: "No JD ID returned. Check the saved listings before retrying.",
+    };
   }
   return body.id;
 }
@@ -108,8 +181,8 @@ form.addEventListener("submit", async (event) => {
   const baseUrl = localApiBase();
   if (!baseUrl) return;
   const payload: JDCreate = {
-    title: title.value.trim(),
-    company: company.value.trim() || "Unknown",
+    title: title.value.trim() || (title.required ? "" : UNTITLED_JOB),
+    company: company.value.trim() || UNKNOWN_COMPANY,
     role_category: role.value as RoleCategory,
     tags: [...new Set(tags.value.split(/[,，]/).map((tag) => tag.trim()).filter(Boolean))],
     raw_content: content.value.trim(),
@@ -117,27 +190,38 @@ form.addEventListener("submit", async (event) => {
     source_url: source.title,
   };
   if (!payload.title || Array.from(payload.raw_content).length < 10) {
-    show("Enter a title and at least 10 characters of job description.", "error");
+    show({
+      zh: "请填写职位名称，并输入至少 10 个字符的职位描述。",
+      en: "Enter a title and at least 10 characters of job description.",
+    }, "error");
     return;
   }
   if (Array.from(payload.title).length > 200 || Array.from(payload.company).length > 200) {
-    show("Keep the title and company to 200 characters each.", "error");
+    show({
+      zh: "职位名称和公司名称各不能超过 200 个字符。",
+      en: "Keep the title and company to 200 characters each.",
+    }, "error");
     return;
   }
   submit.disabled = true;
   preview.disabled = true;
-  show("Saving locally…");
-  try {
-    const id = await createJD(baseUrl, payload);
-    show("Saved JD " + id, "success");
-    submit.textContent = "Clipped";
-  } catch (error) {
+  setCaption(submit, { zh: "保存中…", en: "Saving…" });
+  show({ zh: "正在保存到本机…", en: "Saving locally…" });
+  const result = await createJD(baseUrl, payload);
+  if (typeof result !== "string") {
     submit.disabled = false;
     preview.disabled = false;
-    show(error instanceof Error ? error.message : "Check the local API and retry.", "error");
+    setCaption(submit, clipLabel);
+    show(result, "error");
+    return;
   }
+  setCaption(submit, { zh: "已剪藏", en: "Clipped" });
+  show({ zh: "已保存职位 " + result, en: "Saved JD " + result }, "success");
 });
 
 void openPopup().catch(() => {
-  show("Open a job listing in a regular web tab, wait for it to load, then reopen the clipper.", "error");
+  show({
+    zh: "请在普通网页标签页中打开职位详情，等待加载完成后重新打开剪藏工具。",
+    en: "Open a job listing in a regular web tab, wait for it to load, then reopen the clipper.",
+  }, "error");
 });
