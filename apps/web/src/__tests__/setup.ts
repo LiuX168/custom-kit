@@ -1,0 +1,12 @@
+import { cleanup } from '@testing-library/react'
+import { afterEach, beforeEach, vi } from 'vitest'
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Unexpected network request')))
+})
+
+afterEach(() => {
+  cleanup()
+  window.history.replaceState(null, '', '/')
+  vi.unstubAllEnvs()
+})

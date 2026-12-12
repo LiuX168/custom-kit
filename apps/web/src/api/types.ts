@@ -1,0 +1,262 @@
+// Response datetimes are ISO strings. A field with a backend default is optional on input.
+interface RecordFields {
+  id: string
+  created_at: string
+  updated_at: string
+}
+
+export interface LLMTier {
+  provider: string
+  model: string
+  is_local: boolean
+}
+
+export interface SystemStatus {
+  app_name: string
+  version: string
+  environment: 'development' | 'test' | 'production'
+  database_ok: boolean
+  privacy_and_llm: {
+    privacy_strict_mode: boolean
+    allow_cloud_for_sensitive: boolean
+    local_tier: LLMTier
+    cloud_tier: LLMTier
+  }
+}
+
+export type LLMTaskTier = 'local_sensitive' | 'cloud_reasoning'
+
+export interface LLMAuditLogRead {
+  id: string
+  task_name: string
+  tier: LLMTaskTier
+  provider: string
+  model: string
+  sanitized_approved: boolean
+  prompt_tokens: number
+  completion_tokens: number
+  total_tokens: number
+  created_at: string
+}
+
+export type JDSourceType = 'manual_paste' | 'markdown_file' | 'browser_extension' | 'public_url'
+
+export interface JDCreate {
+  title: string
+  company?: string
+  role_category?: string
+  source_type?: JDSourceType
+  source_url?: string | null
+  raw_content: string
+  tags?: string[]
+}
+
+export interface JDRead extends RecordFields, Required<JDCreate> {
+  parsed_skills: string[]
+}
+
+export interface JDParseRequest {
+  use_llm?: boolean
+}
+
+export interface JDParsedOutput {
+  summary: string
+  skills: string[]
+  must_have_skills: string[]
+  nice_to_have_skills: string[]
+  responsibilities: string[]
+}
+
+export interface JDParseResult {
+  jd: JDRead
+  parsed: JDParsedOutput
+  used_llm: boolean
+}
+
+export interface SkillWeight {
+  skill: string
+  count: number
+  weight: number
+}
+
+export interface RoleProfileResponse {
+  role_category: string | null
+  total_jds: number
+  top_skills: SkillWeight[]
+  tags_distribution: Record<string, number>
+}
+
+export interface PrivacyRuleCreate {
+  pattern: string
+  replacement: string
+  is_regex?: boolean
+  enabled?: boolean
+}
+
+export type PrivacyRuleUpdate = {
+  [K in keyof PrivacyRuleCreate]?: PrivacyRuleCreate[K] | null
+}
+
+export type PrivacyRuleRead = RecordFields & Required<PrivacyRuleCreate>
+
+export interface RedactionFinding {
+  category: string
+  matched_text: string
+  replacement: string
+}
+
+export interface RedactionPreviewRequest {
+  text: string
+  extra_aliases?: Record<string, string>
+  include_db_rules?: boolean
+}
+
+export interface RedactionPreviewResponse {
+  original_text: string
+  redacted_text: string
+  redacted_count: number
+  has_changes: boolean
+  findings: RedactionFinding[]
+}
+
+export type EvidenceSourceType = 'git_repo' | 'markdown_doc' | 'existing_resume' | 'metric_interview'
+export type PrivacyApprovalStatus = 'pending_review' | 'approved_sanitized' | 'local_only'
+
+export interface GitScanRequest {
+  repo_path: string
+  author_filter?: string | null
+  max_commits?: number
+  title?: string | null
+  extra_aliases?: Record<string, string>
+}
+
+export interface EvidenceCreate {
+  title: string
+  source_type?: EvidenceSourceType
+  source_ref: string
+  raw_content: string
+  tech_stack?: string[]
+  metrics?: Record<string, string>
+  extra_aliases?: Record<string, string>
+}
+
+export interface EvidenceUpdate {
+  title?: string | null
+  sanitized_summary?: string | null
+  tech_stack?: string[] | null
+  metrics?: Record<string, string> | null
+}
+
+export interface EvidenceApprovalUpdate {
+  privacy_status: PrivacyApprovalStatus
+}
+
+export interface MetricPrompt {
+  metric_key: string
+  question: string
+  rationale: string
+}
+
+export interface EvidenceRead extends RecordFields {
+  title: string
+  source_type: EvidenceSourceType
+  source_ref: string
+  raw_local_metadata: Record<string, unknown>
+  sanitized_summary: string
+  tech_stack: string[]
+  metrics: Record<string, string>
+  privacy_status: PrivacyApprovalStatus
+}
+
+export interface EvidenceScanResult {
+  evidence: EvidenceRead
+  redaction: RedactionPreviewResponse
+  metric_prompts: MetricPrompt[]
+}
+
+export interface DiagnosisRequest {
+  jd_id?: string | null
+  role_category?: string | null
+  evidence_ids?: string[] | null
+}
+
+export interface DiagnosisResult {
+  target_label: string
+  match_score: number
+  matched_skills: string[]
+  missing_skills: string[]
+  used_evidence_ids: string[]
+  skipped_unapproved_count: number
+  recommendations: string[]
+}
+
+export interface ResumeGenerateRequest {
+  name: string
+  target_jd_id?: string | null
+  role_category?: string | null
+  evidence_ids?: string[] | null
+  candidate_name?: string
+  contact_line?: string
+  use_llm?: boolean
+}
+
+export interface ResumeBullet {
+  text: string
+  evidence_ids: string[]
+  matched_jd_keywords: string[]
+}
+
+export interface ResumeSection {
+  heading: string
+  bullets: ResumeBullet[]
+}
+
+export interface StructuredResumePayload {
+  candidate_name: string
+  contact_line: string
+  target_title: string
+  summary: string
+  skills: string[]
+  sections: ResumeSection[]
+  matched_skills: string[]
+  missing_skills: string[]
+  used_evidence_ids: string[]
+}
+
+export type ResumeExportFormat = 'html' | 'pdf' | 'markdown'
+
+export interface ResumeVersionRead extends RecordFields {
+  name: string
+  target_jd_id: string | null
+  content_markdown: string
+  structured_payload: Record<string, unknown>
+  match_score: number | null
+}
+
+export interface ResumeUpdate {
+  name?: string | null
+  content_markdown?: string | null
+  structured_payload?: StructuredResumePayload | null
+}
+
+export type InterviewCategory = 'project_deep_dive' | 'architecture_tradeoff' | 'jd_gap' | 'reliability_testing'
+
+export interface InterviewGenerateRequest {
+  resume_version_id: string
+  count?: number
+  use_llm?: boolean
+}
+
+export interface InterviewQuestionRead extends RecordFields {
+  resume_version_id: string | null
+  category: string
+  question: string
+  follow_up_chain: string[]
+  answer_outline: string
+  evidence_ids: string[]
+}
+
+export interface InterviewQuestionUpdate {
+  answer_outline?: string | null
+  follow_up_chain?: string[] | null
+}
