@@ -52,11 +52,50 @@ _PRIVATE_NETWORKS = (
     IPv4Network("192.168.0.0/16"),
     IPv4Network("100.64.0.0/10"),
 )
-_URL = re.compile(
-    r"""(?i)(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*://"""
+_URL_OR_HOST = re.compile(
+    r"""(?i)(?<![a-z0-9+.-])(?:[a-z][a-z0-9+.-]*://"""
     r"""[^\s<>"'()\[\],\u3002\uff0c\uff1b\uff01\uff1f]+(?<![.;:!?])"""
+    r"""|(?<![@_])(?P<host>(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]*)(?::\d+)?)"""
 )
 _INTERNAL_LABELS = {"internal", "corp", "local", "lan", "intranet"}
+_BARE_HOST_TLDS = {
+    "com",
+    "net",
+    "org",
+    "io",
+    "dev",
+    "app",
+    "cn",
+    "co",
+    "cloud",
+    "example",
+    "tech",
+    "ai",
+    "edu",
+    "gov",
+    "internal",
+    "corp",
+    "intranet",
+    "lan",
+}
+
+
+def _is_bare_internal_host(match: re.Match[str]) -> bool:
+    host = match.group("host")
+    labels = host.split(".")
+    tld = labels[-1]
+    if not tld.islower():
+        return False
+    lowered = [part.lower() for part in labels]
+    has_port = ":" in match[0]
+    if tld == "local":
+        return has_port
+    if tld in {"internal", "corp", "intranet", "lan"}:
+        return True
+    return tld in _BARE_HOST_TLDS and bool(
+        {"internal", "corp", "intranet"}.intersection(lowered[1:-1])
+    )
+
 
 # Only consider standalone tokens, never individual segments of a URL or file path.
 _TOKEN = re.compile(
@@ -127,8 +166,13 @@ def redact_text(
         replace(match, "placeholder", match[0])
     for match in _PRIVATE_KEY.finditer(text):
         replace(match, "secret", "[REDACTED_SECRET]")
-    for match in _URL.finditer(text):
-        if _is_internal_url(match[0]):
+    # Consume whole URLs so public URL paths and query values aren't treated as bare hosts.
+    bare_hosts = []
+    for match in _URL_OR_HOST.finditer(text):
+        if match["host"]:
+            if _is_bare_internal_host(match):
+                bare_hosts.append(match)
+        elif _is_internal_url(match[0]):
             replace(match, "internal_url", "[REDACTED_INTERNAL_URL]")
     for match in _ASSIGNMENT.finditer(text):
         if _is_secret_assignment(match):
@@ -143,6 +187,8 @@ def redact_text(
     for match in _TOKEN.finditer(text):
         if _is_high_entropy(match[0]):
             replace(match, "secret", "[REDACTED_SECRET]")
+    for match in bare_hosts:
+        replace(match, "internal_url", "[REDACTED_INTERNAL_URL]")
 
     # Longest literals first, then regexes in the supplied order.
     for rule in sorted(custom_rules, key=lambda r: 0 if r.is_regex else -len(r.pattern)):

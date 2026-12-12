@@ -5,7 +5,9 @@ from sqlalchemy.orm import Session
 
 from custom_kit import __version__
 from custom_kit.core.config import Settings
+from custom_kit.domain.llm import LLMAuditLogRead
 from custom_kit.infrastructure.llm.router import HybridLLMRouter
+from custom_kit.repositories.llm_audit import LLMAuditRepository
 
 
 def check_database_health(session: Session) -> bool:
@@ -28,3 +30,18 @@ def build_system_status(settings: Settings, session: Session) -> dict[str, objec
         "database_ok": db_ok,
         "privacy_and_llm": router.describe_posture(),
     }
+
+
+def list_audit_logs(
+    session: Session,
+    *,
+    task_name: str | None,
+    tier: str | None,
+    limit: int,
+    offset: int,
+) -> list[LLMAuditLogRead]:
+    """Read recent LLM usage and privacy decisions."""
+    records = LLMAuditRepository(session).list_recent(
+        task_name=task_name, tier=tier, limit=limit, offset=offset
+    )
+    return [LLMAuditLogRead.model_validate(record) for record in records]

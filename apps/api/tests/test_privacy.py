@@ -81,6 +81,8 @@ def test_assignments_preserve_surrounding_text_and_other_query_parameters() -> N
         "Shell output: pwd=/srv/custom-kit and api_key=None and token=128",
         "Config: key: Redis and sk-dashboard component",
         "PostgreSQL16ConnectionPoolManager2025",
+        "Use threading.local, env.local, config.local.json, and internal.py",
+        "Refactored com.company.internal.order.Service",
     ],
 )
 def test_benign_text_is_unchanged(text: str) -> None:

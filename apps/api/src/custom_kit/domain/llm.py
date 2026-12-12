@@ -1,9 +1,10 @@
 """LLM routing contracts and structured output envelopes."""
 
+from datetime import datetime
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class LLMTaskTier(StrEnum):
@@ -50,3 +51,20 @@ class LLMResponse(BaseModel):
     provider: str
     tier: LLMTaskTier
     usage: LLMUsage = Field(default_factory=LLMUsage)
+
+
+class LLMAuditLogRead(BaseModel):
+    """Routing and usage metadata, excluding prompt and response content."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    task_name: str
+    tier: LLMTaskTier
+    provider: str
+    model: str
+    sanitized_approved: bool
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+    created_at: datetime

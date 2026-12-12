@@ -2,6 +2,7 @@
 
 import json
 import re
+from collections.abc import Callable
 from typing import TypeVar
 
 from pydantic import BaseModel, ValidationError
@@ -35,14 +36,21 @@ class HybridLLMRouter:
         cloud_provider: LLMProvider,
         privacy_strict_mode: bool = True,
         allow_cloud_for_sensitive: bool = False,
+        audit_hook: Callable[[LLMRequest, LLMResponse], None] | None = None,
     ) -> None:
         self._local_provider = local_provider
         self._cloud_provider = cloud_provider
         self._privacy_strict_mode = privacy_strict_mode
         self._allow_cloud_for_sensitive = allow_cloud_for_sensitive
+        self._audit_hook = audit_hook
 
     @classmethod
-    def from_settings(cls, settings: Settings) -> "HybridLLMRouter":
+    def from_settings(
+        cls,
+        settings: Settings,
+        *,
+        audit_hook: Callable[[LLMRequest, LLMResponse], None] | None = None,
+    ) -> "HybridLLMRouter":
         """Build a router instance directly from typed application settings."""
         local_provider: LLMProvider
         if settings.local_llm_provider == "openai_compatible":
@@ -71,6 +79,7 @@ class HybridLLMRouter:
             cloud_provider=cloud_provider,
             privacy_strict_mode=settings.privacy_strict_mode,
             allow_cloud_for_sensitive=settings.privacy_allow_cloud_for_sensitive,
+            audit_hook=audit_hook,
         )
 
     def _select_provider(self, request: LLMRequest) -> LLMProvider:
@@ -99,7 +108,10 @@ class HybridLLMRouter:
     async def generate(self, request: LLMRequest) -> LLMResponse:
         """Route request after privacy validation."""
         provider = self._select_provider(request)
-        return await provider.generate(request)
+        response = await provider.generate(request)
+        if self._audit_hook is not None:
+            self._audit_hook(request, response)
+        return response
 
     async def generate_structured(
         self,

@@ -2,6 +2,7 @@
 
 import json
 
+from custom_kit.domain.jd import JDParsedOutput
 from custom_kit.domain.llm import LLMRequest, LLMResponse, LLMUsage
 
 
@@ -30,7 +31,15 @@ class MockLLMProvider:
         )
         prompt_tokens = max(1, len(last_user_message) // 4)
 
-        if "JSON_SCHEMA_REQUEST" in last_user_message:
+        structured = any(
+            "JSON_SCHEMA_REQUEST" in m.content
+            or (m.role == "system" and "JSON Schema" in m.content)
+            for m in request.messages
+        )
+        if structured and request.task_name == "jd_parse":
+            # Leave the local extractor's findings intact without inventing job requirements.
+            content = JDParsedOutput().model_dump_json()
+        elif structured:
             payload = {
                 "summary": "Mock structured output generated locally.",
                 "skills": ["Python", "FastAPI", "Playwright", "CI/CD"],

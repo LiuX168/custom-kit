@@ -1,10 +1,12 @@
-"""Job description CRUD endpoints (vertical slice proving Clean Architecture layers)."""
+"""Job description CRUD, structured parsing, and role profiles."""
 
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
+from custom_kit.core.config import Settings, get_settings
+from custom_kit.domain.jd import JDParseRequest, JDParseResult, RoleProfileResponse
 from custom_kit.domain.models import JDCreate, JDRead
 from custom_kit.infrastructure.db.session import get_db
 from custom_kit.services.job_description import JobDescriptionService
@@ -35,6 +37,28 @@ def list_jds(
 ) -> list[JDRead]:
     """List recently ingested job descriptions."""
     return service.list_jds(role_category=role_category, limit=limit, offset=offset)
+
+
+@router.get("/profile", response_model=RoleProfileResponse)
+def get_role_profile(
+    service: Annotated[JobDescriptionService, Depends(get_jd_service)],
+    role_category: str | None = Query(default=None),
+) -> RoleProfileResponse:
+    """Aggregate skills and tags across all matching job descriptions."""
+    return service.get_role_profile(role_category=role_category)
+
+
+@router.post("/{jd_id}/parse", response_model=JDParseResult)
+async def parse_jd(
+    jd_id: str,
+    service: Annotated[JobDescriptionService, Depends(get_jd_service)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    payload: JDParseRequest | None = None,
+) -> JDParseResult:
+    """Parse one job description and save its skills for role profiles."""
+    return await service.parse_jd(
+        jd_id, settings=settings, use_llm=payload.use_llm if payload else True
+    )
 
 
 @router.get("/{jd_id}", response_model=JDRead)
