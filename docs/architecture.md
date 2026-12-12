@@ -1,37 +1,38 @@
-# 系统架构说明
+# 系统架构
 
-## 1. 分层原则（Clean Architecture）
+custom-kit 采用[本地优先的模块化单体架构](adr/0001-local-first-modular-monolith.md)。[Web 工作台](../apps/web/README.md)通过同源 `/api/v1` 访问 FastAPI，开发时由 Vite 代理，Compose 中由 Nginx 转发到 `http://api:8000`。[Chrome 扩展](../apps/extension/README.md)在用户确认后直接向本地 API 提交 JD。[CLI](../apps/api/src/custom_kit/cli.py)直接调用后端服务，无需启动 HTTP 服务器。
 
-后端引擎位于 `apps/api/src/custom_kit`，严格遵守单向依赖，避免业务逻辑与框架/数据库强耦合：
+## 后端与数据
 
-```text
-routers/          # HTTP / SSE 协议适配层（参数校验、状态码映射，不写业务逻辑）
-  ↓
-services/         # 用例编排层（事务边界、权限/隐私策略检查、调用 Repo 与 Pipeline）
-  ↓
-pipelines/        # AI 与数据处理流水线（Git 扫描、隐私脱敏、JD 聚合、简历与题库生成）
-  ↓
-domain/           # 纯领域模型与接口契约（Pydantic 实体、异常、枚举，不依赖 ORM 或 FastAPI）
-  ↑
-repositories/     # 数据持久化抽象（封装 SQLAlchemy 查询，便于单测与切换数据库）
-infrastructure/   # 外部基础设施实现（SQLite/SQLAlchemy、LLM Provider、本地文件/Git 工具）
-core/             # 横切配置、日志与全局异常处理
-```
+[后端](../apps/api/src/custom_kit/)的 `routers/` 处理 HTTP 请求，`services/` 编排用例并执行审批检查，`domain/` 定义数据契约，`pipelines/` 处理输入与生成结果。`repositories/` 封装查询，`infrastructure/` 提供 SQLAlchemy 和模型适配器，`core/` 管理配置与异常。
 
-## 2. 双层级模型路由（Hybrid LLM Routing）
+Alembic 管理 SQLite 迁移。[数据表](../apps/api/src/custom_kit/infrastructure/db/tables.py)包括 `job_descriptions`、`evidence_items`、`privacy_rules`、`resume_versions`、`interview_questions` 和 `llm_audit_logs`。默认从 `apps/api` 启动时数据库位于 `apps/api/data/custom_kit.db`，Compose 则使用仓库根目录下的 `data/custom_kit.db`。
 
-系统通过 `LLMTaskTier` 将推理请求划分为两类，防止闭源原始信息误发至云端：
+## API 与处理流程
 
-| 任务层级 (`LLMTaskTier`) | 适用场景 | 默认目标 |
-| :--- | :--- | :--- |
-| `LOCAL_SENSITIVE` | 闭源 Git 仓库摘要、内部文档初步抽离 | 本地模型（如 Ollama），严格模式下禁止自动降级到云端 |
-| `CLOUD_REASONING` | 脱敏后的 JD 解析、岗位画像、简历润色、项目深挖面试题 | 云端推理模型（DeepSeek / Qwen / OpenAI 等兼容接口） |
+[路由注册](../apps/api/src/custom_kit/routers/__init__.py)统一使用 `/api/v1` 前缀。下表列出代表性路径，完整契约见运行中 API 的 [/docs](http://127.0.0.1:8000/docs)。
 
-## 3. 核心数据表（SQLite + Alembic）
+| 路径（相对前缀） | 处理流程 |
+| --- | --- |
+| `/health`、`/system/status`、`/system/audit-logs` | 健康检查、数据库与模型配置状态、模型调用审计 |
+| `/jds`、`/jds/{jd_id}/parse`、`/jds/profile` | `jd_analyzer.py` 提取岗位要求和技能，服务层聚合多份 JD 的技能权重 |
+| `/privacy/rules`、`/privacy/preview` | `privacy.py` 结合内置规则与自定义词典预览脱敏结果 |
+| `/evidence`、`/evidence/scan/git`、`/evidence/{evidence_id}/metric-prompts`、`/evidence/{evidence_id}/approval` | 导入文本或由 `git_scanner.py` 汇总 Git 贡献，补充指标后审核证据 |
+| `/resumes/diagnose`、`/resumes/generate`、`/resumes/{resume_id}/export` | `resume_engine.py` 计算技能覆盖率、生成并校验简历，`pdf_renderer.py` 导出 HTML 或 PDF |
+| `/interviews/generate`、`/interviews/{question_id}/practice`、`/interviews/{question_id}/retrospective` | `interview_engine.py` 生成问题、3 至 5 层追问及练习反馈。服务层将脱敏复盘写入 `answer_outline`，可同时创建待审核证据 |
 
-- `job_descriptions`：采集的岗位描述、来源与结构化解析结果
-- `evidence_items`：从 Git 仓库、文档与指标追问沉淀的个人经历证据卡片（含脱敏与审批状态）
-- `privacy_rules`：用户自定义的企业/项目/术语脱敏替换规则
-- `resume_versions`：面向不同岗位/方向的定制简历版本（每条 bullet 关联 `evidence_ids` 溯源）
-- `interview_questions`：基于简历证据与 JD 缺口生成的定制面试题及追问链
-- `llm_audit_logs`：每次模型调用的审计记录（任务层级、Provider、Token 消耗、脱敏状态）
+## 隐私与溯源
+
+[ADR-0002](adr/0002-three-layer-privacy-firewall.md) 的三层防线贯穿证据处理流程。
+
+1. **本地提取**。Git CLI 在 API 或 CLI 所在机器上读取提交统计、目录与技术栈，可按作者筛选。浏览器提交的原始文本会到达 API，因此应使用可信的本地服务。
+2. **脱敏与复核**。对密钥、个人信息及自定义别名进行替换。用户核对摘要、标题、技术栈和指标后批准。修改上述已批准内容会触发重新审核。
+3. **字段白名单与模型路由**。[EvidenceRead.approved_facts()](../apps/api/src/custom_kit/domain/evidence.py) 拒绝非 `approved_sanitized` 卡片，仅返回 `id`、`title`、`sanitized_summary`、`tech_stack`、`metrics`，排除 `source_ref` 和 `raw_local_metadata`。两级模型默认均为 mock。默认严格策略阻止 `LOCAL_SENSITIVE` 请求发往非本地提供方。配置外部 `CLOUD_REASONING` 后，脱敏 JD 或已审核事实可用于推理。
+
+简历要点通过 `evidence_ids` 引用证据，数字和单位须能在所引卡片中找到依据。生成面试题前重新检查证据审批状态和简历引用。
+
+## 导出与评测
+
+[pdf_renderer.py](../apps/api/src/custom_kit/pipelines/pdf_renderer.py) 将转义后的文本填入 [ATS 单栏模板](../templates/README.md)。导出 PDF 时优先使用进程环境中的 `CK_PDF_BROWSER_PATH`，否则查找本机 Chrome、Chromium 或 Edge。无头浏览器在隔离的临时用户目录中打印本地 HTML，结束后清理临时文件。默认 API 镜像不含浏览器。
+
+[evals/run_evals.py](../evals/run_evals.py) 使用合成样本和进程内模拟模型调用生产流水线，检查隐私泄露与误报、证据引用和数字校验、岗位技能覆盖率及面试追问深度。详见[评测门槛](../evals/README.md)。
