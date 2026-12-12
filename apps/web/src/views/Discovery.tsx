@@ -2,14 +2,14 @@ import { useState } from 'react'
 import { BriefcaseBusiness, Files, FolderGit2, FolderSearch, History, Plus } from 'lucide-react'
 import { allPages, api } from '../api/client'
 import type {
-  DiscoveryPrivacyMode, DiscoverySessionCreate, DiscoverySessionRead, DraftEvidenceCard,
+  CloudModelSettings, DiscoveryPrivacyMode, DiscoverySessionCreate, DiscoverySessionRead, DraftEvidenceCard,
 } from '../api/types'
 import { DiscoveryChat } from '../components/DiscoveryChat'
 import { DiscoveryDraft } from '../components/DiscoveryDraft'
 import { DiscoverySessionForm } from '../components/DiscoverySessionForm'
 import { pairs } from '../components/EvidenceForm'
 import {
-  CloudProviderSelect, DeleteButton, Empty, ErrorNotice, Heading, LoadState, PanelTitle, splitList, textField,
+  CloudModelControls, DeleteButton, Empty, ErrorNotice, Heading, LoadState, PanelTitle, splitList, textField,
 } from '../components/ui'
 import { useAction, useLoad } from '../hooks'
 import { useI18n } from '../i18n'
@@ -52,7 +52,7 @@ function SessionList({ sessions, selected, busy, onSelect, onDelete }: {
   )
 }
 
-type QuickSettings = Partial<Pick<DiscoverySessionRead, 'auto_approve_commands' | 'llm_provider'>>
+type QuickSettings = CloudModelSettings & { auto_approve_commands?: boolean }
 
 function SessionHeader({ session, job, busy, streaming, onUpdate }: {
   session: DiscoverySessionRead
@@ -75,18 +75,13 @@ function SessionHeader({ session, job, busy, streaming, onUpdate }: {
           {resume.targetJD} · {job ?? session.target_jd_id}
         </span>}
       </div>
-      <div className="actions justify-between">
-        <label className="check" title={d.commandHint}>
-          <input type="checkbox" checked={session.auto_approve_commands} disabled={busy}
-            onChange={event => onUpdate({ auto_approve_commands: event.target.checked })} />
-          {d.autoApprove}
-        </label>
-        {session.privacy_mode !== 'local_only' &&
-          <div className="max-w-full">
-            <CloudProviderSelect value={session.llm_provider ?? ''} disabled={busy}
-              onChange={provider => onUpdate({ llm_provider: provider || null })} />
-          </div>}
-      </div>
+      <label className="check" title={d.commandHint}>
+        <input type="checkbox" checked={session.auto_approve_commands} disabled={busy}
+          onChange={event => onUpdate({ auto_approve_commands: event.target.checked })} />
+        {d.autoApprove}
+      </label>
+      {session.privacy_mode !== 'local_only' &&
+        <CloudModelControls value={session} disabled={busy} commitOnBlur onChange={onUpdate} />}
     </header>
   )
 }

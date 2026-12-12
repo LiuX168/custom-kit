@@ -6,7 +6,7 @@ import type {
 } from '../api/types'
 import { useI18n } from '../i18n'
 import { DiscoveryTimeline } from './DiscoveryTimeline'
-import { ErrorNotice } from './ui'
+import { ErrorNotice, modelOverrides } from './ui'
 
 function Approval({ pending, busy, onResolve }: {
   pending: PendingCommandApproval
@@ -89,8 +89,9 @@ export function DiscoveryChat({ session, busy, streaming, error, onChange, onTur
         onChange(current)
       }
       try {
-        if ('approved' in body) await api.streamDiscoveryApproval(session.id, body, receive, controller.signal)
-        else await api.streamDiscoveryMessage(session.id, body, receive, controller.signal)
+        const turn = session.privacy_mode === 'local_only' ? body : { ...body, ...modelOverrides(session) }
+        if ('approved' in turn) await api.streamDiscoveryApproval(session.id, turn, receive, controller.signal)
+        else await api.streamDiscoveryMessage(session.id, turn, receive, controller.signal)
         if (failure) throw failure
       } catch (error) {
         if (!stream.current) return

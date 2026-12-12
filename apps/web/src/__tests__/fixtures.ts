@@ -15,6 +15,28 @@ export const status: SystemStatus = {
   },
 }
 
+export const modelStatus: SystemStatus = {
+  ...status,
+  privacy_and_llm: {
+    ...status.privacy_and_llm,
+    cloud_tier: {
+      provider: 'openai', model: 'gpt-5.4-mini', is_local: false, api_mode: 'responses', reasoning_effort: 'medium',
+    },
+    cloud_providers: [
+      {
+        id: 'deepseek', label: 'DeepSeek', model: 'deepseek-chat', configured: true, is_default: false,
+        api_mode: 'chat_completions', available_models: ['deepseek-chat', 'deepseek-reasoner'],
+        reasoning_effort: 'high', supported_efforts: ['high'],
+      },
+      {
+        id: 'openai', label: 'OpenAI', model: 'gpt-5.4-mini', configured: true, is_default: true,
+        api_mode: 'responses', available_models: ['gpt-5.4', 'gpt-5.4-mini'], reasoning_effort: 'medium',
+        supported_efforts: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh'],
+      },
+    ],
+  },
+}
+
 export const job: JDRead = {
   ...times, id: 'j1', title: 'Platform Engineer', company: 'Example', role_category: 'backend',
   source_type: 'manual_paste', source_url: null,

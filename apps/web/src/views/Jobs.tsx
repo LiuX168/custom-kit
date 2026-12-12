@@ -1,10 +1,10 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { Banknote, BarChart3, BriefcaseBusiness, Layers, MapPin, Plus, ScanText } from 'lucide-react'
 import { allPages, api } from '../api/client'
-import type { CloudProviderName, JDParseResult, JDRead, RoleProfileResponse } from '../api/types'
+import type { CloudModelSettings, JDParseRequest, JDParseResult, JDRead, RoleProfileResponse } from '../api/types'
 import {
-  Close, CloudProviderSelect, dateTime, DeleteButton, Empty, ErrorNotice, Heading, LoadState,
-  PanelTitle, splitList, Tags, textField,
+  Close, CloudModelControls, dateTime, DeleteButton, Empty, ErrorNotice, Heading, LoadState,
+  modelOverrides, PanelTitle, splitList, Tags, textField,
 } from '../components/ui'
 import { useAction, useLoad } from '../hooks'
 import { readLocale, useI18n } from '../i18n'
@@ -134,10 +134,9 @@ function Matrix({ profile }: { profile: RoleProfileResponse }) {
   )
 }
 
-function JobCard({ job, useLLM, llmProvider, disabled, onChange, onDelete }: {
+function JobCard({ job, parseOptions, disabled, onChange, onDelete }: {
   job: JDRead
-  useLLM: boolean
-  llmProvider?: CloudProviderName
+  parseOptions?: JDParseRequest
   disabled: boolean
   onChange: (job: JDRead) => void
   onDelete: () => void
@@ -147,11 +146,9 @@ function JobCard({ job, useLLM, llmProvider, disabled, onChange, onDelete }: {
   const [result, setResult] = useState<JDParseResult>()
   const action = useAction()
   function parse() {
+    if (!parseOptions) return
     action.run(async () => {
-      const response = await api.parseJD(job.id, {
-        use_llm: useLLM,
-        ...(useLLM && llmProvider ? { llm_provider: llmProvider } : {}),
-      })
+      const response = await api.parseJD(job.id, parseOptions)
       setResult(response)
       onChange(response.jd)
     })
@@ -191,7 +188,9 @@ function JobCard({ job, useLLM, llmProvider, disabled, onChange, onDelete }: {
       </details>
       <ErrorNotice error={action.error} />
       <div className="actions justify-between">
-        <button className="btn small" disabled={disabled || action.busy} onClick={parse}><ScanText size={15} />{copy.parse}</button>
+        <button className="btn small" disabled={disabled || action.busy || !parseOptions} onClick={parse}>
+          <ScanText size={15} />{copy.parse}
+        </button>
         <DeleteButton name={job.title} disabled={disabled || action.busy}
           onDelete={() => action.run(async () => { await api.deleteJD(job.id); onDelete() })} />
       </div>
@@ -205,7 +204,7 @@ export function Jobs({ showForm }: { showForm: boolean }) {
   const [category, setCategory] = useState('')
   const [location, setLocation] = useState('')
   const [useLLM, setUseLLM] = useState(false)
-  const [llmProvider, setLlmProvider] = useState<CloudProviderName | ''>('')
+  const [model, setModel] = useState<CloudModelSettings>({})
   const [processed, setProcessed] = useState<number>()
   const batch = useAction()
   const jobs = useLoad(() => allPages(api.listJDs))
@@ -215,13 +214,18 @@ export function Jobs({ showForm }: { showForm: boolean }) {
   const locations = [...new Set(jobs.data?.flatMap(job => job.location ? [job.location] : []))].sort()
   const visible = jobs.data?.filter(job =>
     (!category || job.role_category === category) && (!location || job.location === location))
+  // The parse buttons are outside a form, so also enforce the custom input's required value here.
+  const parseOptions = useLLM && model.llm_model != null && !model.llm_model.trim()
+    ? undefined
+    : { use_llm: useLLM, ...(useLLM && modelOverrides(model)) }
 
   function analyze() {
+    if (!parseOptions) return
     batch.run(async () => {
       setProcessed(undefined)
       const result = await api.batchParseJDs({
         role_category: category || undefined, location: location || undefined,
-        use_llm: useLLM, ...(useLLM && llmProvider ? { llm_provider: llmProvider } : {}), lang: locale,
+        ...parseOptions, lang: locale,
       })
       setProcessed(result.processed_count)
       jobs.reload()
@@ -283,11 +287,13 @@ export function Jobs({ showForm }: { showForm: boolean }) {
             <input type="checkbox" checked={useLLM} onChange={e => setUseLLM(e.target.checked)} />
             {copy.llm}
           </label>
-          {useLLM && <CloudProviderSelect value={llmProvider} onChange={setLlmProvider} />}
-          <button className="btn primary" disabled={!visible?.length || jobs.busy} onClick={analyze}>
+          <button className="btn primary" disabled={!visible?.length || jobs.busy || !parseOptions} onClick={analyze}>
             <ScanText size={16} />{batch.busy ? copy.analyzing : copy.batch}
           </button>
         </div>
+        {useLLM && <div className="ml-auto w-full max-w-4xl empty:hidden">
+          <CloudModelControls value={model} onChange={patch => setModel({ ...model, ...patch })} />
+        </div>}
       </fieldset>
       <ErrorNotice error={batch.error} />
       {processed !== undefined && <p className="notice good" role="status">{copy.analyzed(processed)}</p>}
@@ -307,8 +313,7 @@ export function Jobs({ showForm }: { showForm: boolean }) {
             <Empty icon={BriefcaseBusiness} title={category || location ? copy.noMatches : copy.empty}>
               {category || location ? copy.changeFilters : copy.emptyHint}
             </Empty>}
-          {visible?.map(job => <JobCard key={job.id} job={job} useLLM={useLLM}
-            llmProvider={llmProvider || undefined} disabled={batch.busy}
+          {visible?.map(job => <JobCard key={job.id} job={job} parseOptions={parseOptions} disabled={batch.busy}
             onChange={next => {
               setProcessed(undefined)
               jobs.update(list => list.map(item => item.id === next.id ? next : item))

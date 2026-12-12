@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import type { InterviewCategory, Locale, ResumeTemplateName, SkillAlignmentItem } from './api/types'
+import type { InterviewCategory, Locale, OpenAIApiMode, ReasoningEffort, ResumeTemplateName, SkillAlignmentItem } from './api/types'
 
 const storageKey = 'custom-kit-locale'
 let sessionLocale: Locale | undefined
@@ -100,6 +100,19 @@ function dictionary(zh: boolean) {
       generating: msg('生成中…', 'Generating…'), useLLM: msg('使用大语言模型', 'Use LLM'),
       modelProvider: msg('推理模型', 'Model provider'),
       defaultProvider: msg('默认配置', 'Default'),
+      modelName: msg('模型版本', 'Model'),
+      customModel: msg('自定义模型…', 'Custom model…'),
+      customModelName: msg('自定义模型名称', 'Custom model name'),
+      commitModel: msg('按 Enter 保存', 'Press Enter to save'),
+      modelDefault: (value?: string | null) => msg('默认', 'Default') + (value ? ` (${value})` : ''),
+      reasoningEffort: msg('推理强度', 'Reasoning effort'),
+      efforts: {
+        none: msg('关闭', 'None'), minimal: msg('极简', 'Minimal'), low: msg('低', 'Low'),
+        medium: msg('中', 'Medium'), high: msg('高', 'High'), xhigh: msg('极高', 'Extra high'),
+      } satisfies Record<ReasoningEffort, string>,
+      apiMode: {
+        responses: 'Responses API', chat_completions: 'Chat Completions', mock: msg('模拟', 'Mock'),
+      } satisfies Record<OpenAIApiMode | 'mock', string>,
       configured: msg('已配置', 'Ready'),
       notConfigured: msg('未填 Key', 'Key missing'),
       allCategories: msg('全部类别', 'All categories'), roleCategory: msg('岗位类别', 'Role category'),

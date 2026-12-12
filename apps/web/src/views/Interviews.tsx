@@ -4,7 +4,7 @@ import { allPages, api } from '../api/client'
 import type { InterviewQuestionRead, ResumeVersionRead } from '../api/types'
 import { ExtraFields, pairs } from '../components/EvidenceForm'
 import { InterviewPractice } from '../components/InterviewPractice'
-import { dateTime, Empty, ErrorNotice, Heading, LoadState, ModelOption, PanelTitle, providerField, textField } from '../components/ui'
+import { dateTime, Empty, ErrorNotice, Heading, LoadState, modelFields, ModelOption, PanelTitle, textField } from '../components/ui'
 import { useAction, useLoad } from '../hooks'
 import { useI18n } from '../i18n'
 
@@ -105,11 +105,10 @@ function Practice({ resume }: { resume: ResumeVersionRead }) {
     const fields = new FormData(event.currentTarget)
     action.run(async () => {
       setGenerated(undefined)
-      const llmProvider = providerField(fields)
       const batch = await api.generateQuestions({
         resume_version_id: resume.id,
         use_llm: fields.has('use_llm'),
-        ...(llmProvider ? { llm_provider: llmProvider } : {}),
+        ...modelFields(fields),
         count: Number(fields.get('count')),
       })
       if (questions.data) questions.update(list => [...batch, ...list])

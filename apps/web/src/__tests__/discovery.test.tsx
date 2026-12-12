@@ -5,7 +5,7 @@ import App from '../App'
 import type {
   DiscoveryEvent, DiscoveryMessage, DiscoverySessionRead, DraftEvidenceCard, SystemStatus,
 } from '../api/types'
-import { card, job, mockApi, preview, status } from './fixtures'
+import { card, job, mockApi, modelStatus, preview, status } from './fixtures'
 
 const providers: SystemStatus = {
   ...status, privacy_and_llm: {
@@ -94,6 +94,124 @@ it('creates a multi-repo session, retains the form across languages, and persist
     { auto_approve_commands: true }, { llm_provider: null },
   ])
   expect((screen.getByLabelText('Auto-approve read-only test commands') as HTMLInputElement).checked).toBe(true)
+})
+
+it('persists model settings at creation and uses the current overrides on streamed messages and approvals', async () => {
+  const user = userEvent.setup()
+  const created = { ...session }
+  const patch = 'PATCH /discovery/sessions/s1'
+  const pending = { tool_call_id: 'test-1', repo: 'service', command: 'npm test', reason: 'Verify the cache' }
+  const calls = mockApi({
+    'GET /system/status': () => modelStatus,
+    'POST /discovery/sessions': body => Object.assign(created, body),
+    [patch]: body => Object.assign(created, body),
+    [sendRoute]: () => sse(frame('done', Object.assign(created, { pending_approval: pending, status: 'waiting_approval' }))),
+    [approvalRoute]: () => sse(frame('done', Object.assign(created, { pending_approval: null, status: 'idle' }))),
+  })
+  localStorage.setItem('custom-kit-locale', 'en')
+  render(<App />)
+  await screen.findByLabelText('Repository path 1')
+  input('Repository path 1', 'D:/service')
+  input('Session title (optional)', 'Service work')
+  await user.selectOptions(screen.getByLabelText('Model provider'), 'openai')
+  await user.selectOptions(screen.getByLabelText('Model'), 'gpt-5.4')
+  await user.selectOptions(screen.getByLabelText('Reasoning effort'), 'high')
+  await user.click(button('Create session'))
+  await screen.findByRole('heading', { name: session.title })
+  expect(calls.find(c => c.route === 'POST /discovery/sessions')?.body).toMatchObject({
+    llm_provider: 'openai', llm_model: 'gpt-5.4', reasoning_effort: 'high', privacy_mode: 'cloud_direct',
+  })
+  expect(screen.getByLabelText<HTMLSelectElement>('Model').value).toBe('gpt-5.4')
+  expect(screen.getByLabelText<HTMLSelectElement>('Reasoning effort').value).toBe('high')
+  await user.selectOptions(screen.getByLabelText('Model'), 'gpt-5.4-mini')
+  await user.selectOptions(screen.getByLabelText('Reasoning effort'), 'xhigh')
+  input('Message the discovery agent', 'Find my changes')
+  await user.click(button('Send'))
+  await screen.findByText(pending.command)
+  expect(calls.find(c => c.route === sendRoute)?.body).toEqual({
+    message: 'Find my changes', lang: 'en', llm_provider: 'openai', llm_model: 'gpt-5.4-mini', reasoning_effort: 'xhigh',
+  })
+  await user.selectOptions(screen.getByLabelText('Reasoning effort'), 'none')
+  await user.click(button('Decline and continue'))
+  await screen.findByLabelText('Message the discovery agent')
+  expect(calls.find(c => c.route === approvalRoute)?.body).toEqual({
+    approved: false, note: null, lang: 'en', llm_provider: 'openai', llm_model: 'gpt-5.4-mini', reasoning_effort: 'none',
+  })
+  await user.selectOptions(screen.getByLabelText('Reasoning effort'), '')
+  await user.selectOptions(screen.getByLabelText('Model'), '')
+  expect(calls.filter(c => c.route === patch).map(c => c.body)).toEqual([
+    { llm_model: 'gpt-5.4-mini' }, { reasoning_effort: 'xhigh' }, { reasoning_effort: 'none' },
+    { reasoning_effort: null }, { llm_model: null },
+  ])
+})
+
+it('commits custom IDs once, resets overrides in the provider PATCH and rolls back a rejected switch', async () => {
+  const user = userEvent.setup()
+  const saved: DiscoverySessionRead = { ...session, llm_provider: 'openai', llm_model: 'gpt-5.4', reasoning_effort: 'xhigh' }
+  const patch = 'PATCH /discovery/sessions/s1'
+  let reject = true
+  const calls = mockApi({
+    'GET /system/status': () => modelStatus,
+    'GET /discovery/sessions': () => [saved],
+    [patch]: body => reject && body.llm_provider ? new Response('', { status: 503 }) : Object.assign(saved, body),
+    [sendRoute]: () => sse(frame('done', saved)),
+  })
+  render(<App />)
+  await user.selectOptions(await screen.findByLabelText('模型版本'), '自定义模型…')
+  await user.type(screen.getByLabelText('自定义模型名称'), '  custom-v1  ')
+  expect(calls.some(c => c.route === patch)).toBe(false)
+  await user.keyboard('{Enter}')
+  await screen.findByDisplayValue('custom-v1')
+  await user.selectOptions(screen.getByLabelText('推理模型'), 'deepseek')
+  await screen.findByRole('alert')
+  expect(calls.filter(c => c.route === patch).map(c => c.body)).toEqual([
+    { llm_model: 'custom-v1' }, { llm_provider: 'deepseek', llm_model: null, reasoning_effort: null },
+  ])
+  expect(screen.getByLabelText<HTMLSelectElement>('推理模型').value).toBe('openai')
+  expect(screen.getByLabelText<HTMLInputElement>('自定义模型名称').value).toBe('custom-v1')
+  expect(screen.getByLabelText<HTMLSelectElement>('推理强度').value).toBe('xhigh')
+  reject = false
+  await user.selectOptions(screen.getByLabelText('推理模型'), 'deepseek')
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.queryByLabelText('自定义模型名称')).toBeNull()
+  expect(screen.getByLabelText<HTMLSelectElement>('模型版本').value).toBe('')
+  expect(screen.getByLabelText<HTMLSelectElement>('推理强度').value).toBe('')
+  input('发送给挖掘助手的消息', '分析测试')
+  await user.click(button('发送'))
+  expect(calls.find(c => c.route === sendRoute)?.body).toEqual({ message: '分析测试', lang: 'zh', llm_provider: 'deepseek' })
+})
+
+it('hides and excludes cloud overrides for local-only creation and turns even with stale session settings', async () => {
+  const user = userEvent.setup()
+  const local: DiscoverySessionRead = {
+    ...session, privacy_mode: 'local_only', llm_provider: 'openai', llm_model: 'stale', reasoning_effort: 'high',
+  }
+  const calls = mockApi({
+    'GET /system/status': () => modelStatus,
+    'POST /discovery/sessions': () => local,
+    [sendRoute]: () => sse(frame('done', local)),
+  })
+  render(<App />)
+  await screen.findByLabelText('仓库路径 1')
+  input('仓库路径 1', 'D:/service')
+  await user.selectOptions(screen.getByLabelText('推理模型'), 'openai')
+  await user.selectOptions(screen.getByLabelText('模型版本'), 'gpt-5.4')
+  await user.selectOptions(screen.getByLabelText('推理强度'), 'xhigh')
+  await user.click(screen.getByLabelText(/极密仓库/))
+  const hidden = () => {
+    for (const name of ['推理模型', '模型版本', '推理强度']) expect(screen.queryByLabelText(name)).toBeNull()
+  }
+  hidden()
+  await user.click(button('创建会话'))
+  await screen.findByRole('heading', { name: session.title })
+  hidden()
+  expect(calls.find(c => c.route === 'POST /discovery/sessions')?.body).toEqual({
+    title: null, repo_paths: ['D:/service'], author_filter: null, target_jd_id: null,
+    privacy_mode: 'local_only', llm_provider: null, auto_approve_commands: false, lang: 'zh',
+  })
+  input('发送给挖掘助手的消息', '核实提交')
+  await user.click(button('发送'))
+  expect(calls.find(c => c.route === sendRoute)?.body).toEqual({ message: '核实提交', lang: 'zh' })
 })
 
 it('previews a settings change, blocks turns while saving and rolls back a rejected PATCH', async () => {

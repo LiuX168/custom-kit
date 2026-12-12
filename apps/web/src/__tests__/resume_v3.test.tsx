@@ -5,7 +5,7 @@ import App from '../App'
 import { api } from '../api/client'
 import type { ResumeExemplarRead, StructuredResumePayload } from '../api/types'
 import { readResumePayload } from '../components/resumePayload'
-import { job, mockApi, resume, status } from './fixtures'
+import { job, mockApi, modelStatus, resume, status } from './fixtures'
 
 const bullet = {
   text: 'Reduced latency to **55 ms**. <img src=x onerror=alert(1)>', evidence_ids: ['e1'], matched_jd_keywords: ['SQL'],
@@ -337,6 +337,24 @@ it.each(['github.com/org/resumes/blob/main/example.md', 'raw.githubusercontent.c
     })
   },
 )
+
+it('imports an exemplar with a model and effort override on the default provider', async () => {
+  const user = userEvent.setup()
+  const calls = mockApi({ 'GET /system/status': () => modelStatus, [importRoute]: () => custom })
+  render(<App />)
+  await user.click(screen.getByRole('button', { name: 'Style exemplar bank' }))
+  await user.click(screen.getByRole('button', { name: 'Import exemplar' }))
+  const form = within(screen.getByRole('form', { name: 'Import exemplar' }))
+  change(form.getByLabelText('Exemplar title'), custom.title)
+  change(form.getByLabelText('Anonymized resume text'), 'Sample text')
+  await user.click(form.getByLabelText(/Use LLM/))
+  await user.selectOptions(form.getByLabelText('Model'), 'gpt-5.4')
+  await user.selectOptions(form.getByLabelText('Reasoning effort'), 'minimal')
+  await user.click(form.getByRole('button', { name: 'Import exemplar' }))
+  expect(calls.find(c => c.route === importRoute)?.body).toEqual({
+    title: custom.title, raw_text: 'Sample text', lang: 'en', use_llm: true, llm_model: 'gpt-5.4', reasoning_effort: 'minimal',
+  })
+})
 
 it('keeps import drafts through errors and collapse, and leaves an exemplar enabled after a rejected update', async () => {
   const user = userEvent.setup()

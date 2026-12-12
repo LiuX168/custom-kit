@@ -5,7 +5,7 @@ import type { CandidateProfileRead, DiagnosisRequest, DiagnosisResult, ResumeVer
 import { CandidateProfilePanel } from '../components/CandidateProfilePanel'
 import { ResumeExemplarsPanel } from '../components/ResumeExemplarsPanel'
 import { ResumeViewer } from '../components/ResumeViewer'
-import { dateTime, Empty, ErrorNotice, Heading, LoadState, ModelOption, PanelTitle, providerField, Tags, textField } from '../components/ui'
+import { dateTime, Empty, ErrorNotice, Heading, LoadState, modelFields, ModelOption, PanelTitle, Tags, textField } from '../components/ui'
 import { useAction, useLoad } from '../hooks'
 import { useI18n } from '../i18n'
 
@@ -89,7 +89,6 @@ function Tailor({ profile, savingProfile, onCreate }: {
       const template = textField(fields, 'template')
       const density = textField(fields, 'density')
       const useLLM = fields.has('use_llm')
-      const llmProvider = providerField(fields)
       const name = textField(fields, 'candidate_name')
       const contact = textField(fields, 'contact_line')
       const resume = await api.generateResume({
@@ -101,7 +100,7 @@ function Tailor({ profile, savingProfile, onCreate }: {
         ...(template === 'latex' || template === 'modern' ? { template } : {}),
         ...(density === 'compact' ? { density } : {}),
         use_llm: useLLM,
-        ...(llmProvider ? { llm_provider: llmProvider } : {}),
+        ...modelFields(fields),
         ...(useLLM && { review_pass: fields.has('review_pass'), include_exemplars: fields.has('include_exemplars') }),
       })
       onCreate(resume)

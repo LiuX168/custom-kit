@@ -12,11 +12,26 @@ interface RecordFields {
 }
 
 export type CloudProviderName = 'deepseek' | 'openai' | 'openai_compatible' | 'mock'
+export type OpenAIApiMode = 'responses' | 'chat_completions'
+export type ReasoningEffort = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh'
+
+interface ModelOverrides {
+  llm_model?: string | null
+  reasoning_effort?: ReasoningEffort | null
+}
+
+export interface CloudModelSettings extends ModelOverrides {
+  llm_provider?: CloudProviderName | null
+}
 
 export interface CloudProviderProfile {
   id: CloudProviderName
   label: string
   model: string
+  available_models?: string[]
+  api_mode?: OpenAIApiMode
+  reasoning_effort?: ReasoningEffort | null
+  supported_efforts?: ReasoningEffort[]
   configured: boolean
   is_default: boolean
 }
@@ -24,6 +39,8 @@ export interface CloudProviderProfile {
 export interface LLMTier {
   provider: string
   model: string
+  api_mode?: OpenAIApiMode | 'mock'
+  reasoning_effort?: ReasoningEffort | null
   is_local: boolean
 }
 
@@ -76,7 +93,7 @@ export interface JDRead extends RecordFields, JDMetadata, Required<Omit<JDCreate
   parsed_skills: string[]
 }
 
-export interface JDParseRequest {
+export interface JDParseRequest extends ModelOverrides {
   use_llm?: boolean
   llm_provider?: CloudProviderName
 }
@@ -120,7 +137,7 @@ export interface RoleProfileResponse {
   tags_distribution: Record<string, number>
 }
 
-export interface JDBatchParseRequest extends Localized {
+export interface JDBatchParseRequest extends Localized, ModelOverrides {
   jd_ids?: string[] | null
   role_category?: string | null
   location?: string | null
@@ -256,35 +273,31 @@ export interface DiscoveryMessage {
   created_at: string
 }
 
-export interface DiscoverySessionCreate extends Localized {
+export interface DiscoverySessionCreate extends Localized, CloudModelSettings {
   title?: string | null
   repo_paths: string[]
   author_filter?: string | null
   target_jd_id?: string | null
   privacy_mode?: DiscoveryPrivacyMode
-  llm_provider?: CloudProviderName | null
   auto_approve_commands?: boolean
 }
 
-export interface DiscoverySessionUpdate {
+export interface DiscoverySessionUpdate extends CloudModelSettings {
   title?: string | null
   author_filter?: string | null
   target_jd_id?: string | null
   privacy_mode?: DiscoveryPrivacyMode | null
-  llm_provider?: CloudProviderName | null
   auto_approve_commands?: boolean | null
 }
 
-export interface DiscoveryMessageRequest extends Localized {
+export interface DiscoveryMessageRequest extends Localized, CloudModelSettings {
   message: string
-  llm_provider?: CloudProviderName | null
   max_steps?: number
 }
 
-export interface CommandApprovalRequest extends Localized {
+export interface CommandApprovalRequest extends Localized, CloudModelSettings {
   approved: boolean
   note?: string | null
-  llm_provider?: CloudProviderName | null
   max_steps?: number
 }
 
@@ -296,7 +309,7 @@ export interface DraftSaveRequest extends Localized {
   extra_aliases?: Record<string, string>
 }
 
-export interface DiscoverySessionRead extends RecordFields {
+export interface DiscoverySessionRead extends RecordFields, CloudModelSettings {
   title: string
   repo_paths: string[]
   repo_aliases: Record<string, string>
@@ -387,7 +400,7 @@ export interface ResumeExemplarRead {
   updated_at: string | null
 }
 
-export interface ResumeExemplarImportRequest extends Localized {
+export interface ResumeExemplarImportRequest extends Localized, ModelOverrides {
   title: string
   role_category?: string
   raw_text?: string
@@ -405,7 +418,7 @@ export interface ResumeExemplarUpdate {
   enabled?: boolean
 }
 
-export interface ResumeGenerateRequest extends Localized {
+export interface ResumeGenerateRequest extends Localized, ModelOverrides {
   name: string
   target_jd_id?: string | null
   role_category?: string | null
@@ -484,7 +497,7 @@ export interface ResumeUpdate {
 
 export type InterviewCategory = 'project_deep_dive' | 'architecture_tradeoff' | 'jd_gap' | 'reliability_testing'
 
-export interface InterviewGenerateRequest extends Localized {
+export interface InterviewGenerateRequest extends Localized, ModelOverrides {
   resume_version_id: string
   count?: number
   use_llm?: boolean
@@ -505,7 +518,7 @@ export interface InterviewQuestionUpdate {
   follow_up_chain?: string[] | null
 }
 
-export interface InterviewPracticeRequest extends Localized {
+export interface InterviewPracticeRequest extends Localized, ModelOverrides {
   answer: string
   follow_up_index?: number
   use_llm?: boolean

@@ -79,6 +79,16 @@ function EvidenceReview({ data }: { data?: Counts }) {
   )
 }
 
+function ModelDetails({ api_mode, reasoning_effort }: Pick<LLMTier, 'api_mode' | 'reasoning_effort'>) {
+  const { t: { common } } = useI18n()
+  return (
+    <>
+      {api_mode && <> · <span>{common.apiMode[api_mode]}</span></>}
+      {reasoning_effort && <> · <span>{common.reasoningEffort} ({reasoning_effort})</span></>}
+    </>
+  )
+}
+
 function Tier({ local = false, tier }: { local?: boolean; tier: LLMTier }) {
   const { t: { overview } } = useI18n()
   const Icon = local ? Cpu : Cloud
@@ -89,7 +99,10 @@ function Tier({ local = false, tier }: { local?: boolean; tier: LLMTier }) {
       </div>
       <span className="min-w-0 flex-1 text-right text-[.82rem]">
         <strong className="block font-mono text-[.8rem] font-medium">{tier.model}</strong>
-        <span className="text-xs text-muted">{tier.provider} · {tier.is_local ? overview.local : overview.remote}</span>
+        <span className="text-xs text-muted">
+          {tier.provider} · {tier.is_local ? overview.local : overview.remote}
+          {!local && <ModelDetails {...tier} />}
+        </span>
       </span>
     </div>
   )
@@ -127,8 +140,9 @@ function SystemPanel({ status }: { status?: SystemStatus }) {
           {providers.length > 0 && (
             <div className="flex flex-wrap items-center justify-end gap-2 pt-3">
               {providers.map(item => (
-                <span key={item.id} className={`tag ${item.configured ? 'good' : ''}`}>
+                <span key={item.id} className={`tag inline-block text-right ${item.configured ? 'good' : ''}`}>
                   {item.label} · {item.model} · {item.configured ? common.configured : common.notConfigured}
+                  <ModelDetails {...item} />
                 </span>
               ))}
             </div>

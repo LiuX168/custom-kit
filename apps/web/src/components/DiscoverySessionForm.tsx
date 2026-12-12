@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { FolderGit2, Plus, ShieldCheck } from 'lucide-react'
 import type { DiscoveryPrivacyMode, DiscoverySessionCreate, JDRead } from '../api/types'
 import { useI18n } from '../i18n'
-import { Close, CloudProviderSelect, ErrorNotice, PanelTitle, providerField, textField, useCloudProviders } from './ui'
+import { Close, CloudModelControls, ErrorNotice, modelFields, PanelTitle, textField } from './ui'
 
 export function DiscoverySessionForm({ jobs, busy, error, onCreate, onClose }: {
   jobs: JDRead[]
@@ -12,7 +12,6 @@ export function DiscoverySessionForm({ jobs, busy, error, onCreate, onClose }: {
   onClose: () => void
 }) {
   const { t: { common, discovery: d, evidence, resume } } = useI18n()
-  const providers = useCloudProviders()
   const [rows, setRows] = useState([1])
   const [mode, setMode] = useState<DiscoveryPrivacyMode>('cloud_direct')
 
@@ -25,7 +24,8 @@ export function DiscoverySessionForm({ jobs, busy, error, onCreate, onClose }: {
       author_filter: textField(fields, 'author_filter') || null,
       target_jd_id: textField(fields, 'target_jd_id') || null,
       privacy_mode: mode,
-      llm_provider: providerField(fields) ?? null,
+      llm_provider: null,
+      ...modelFields(fields),
       auto_approve_commands: fields.has('auto_approve_commands'),
     })
   }
@@ -81,8 +81,7 @@ export function DiscoverySessionForm({ jobs, busy, error, onCreate, onClose }: {
               </label>)}
             {mode !== 'local_only' && <p className="help">{d.cloudHint}</p>}
           </fieldset>
-          {mode !== 'local_only' && providers.length > 0 &&
-            <label className="field">{common.modelProvider}<CloudProviderSelect name="llm_provider" /></label>}
+          {mode !== 'local_only' && <CloudModelControls />}
           <div>
             <label className="check"><input type="checkbox" name="auto_approve_commands" />{d.autoApprove}</label>
             <p className="help mt-1 pl-6">{d.commandHint}</p>

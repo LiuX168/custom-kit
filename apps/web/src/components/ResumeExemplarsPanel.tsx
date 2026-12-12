@@ -4,7 +4,7 @@ import { api } from '../api/client'
 import type { ResumeExemplarRead } from '../api/types'
 import { useAction, useLoad } from '../hooks'
 import { useI18n } from '../i18n'
-import { DeleteButton, ErrorNotice, LoadState, ModelOption, providerField, textField } from './ui'
+import { DeleteButton, ErrorNotice, LoadState, modelFields, ModelOption, textField } from './ui'
 
 function RoleOptions() {
   const { t: { exemplars } } = useI18n()
@@ -26,14 +26,13 @@ function ImportForm({ role, onImported, onCancel }: {
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
     const category = textField(fields, 'role_category')
-    const provider = providerField(fields)
     action.run(async () => {
       const item = await api.importResumeExemplar({
         title: textField(fields, 'title'),
         ...(category && { role_category: category }),
         ...(source === 'text' ? { raw_text: text.trim() } : { source_url: url.trim() }),
         use_llm: fields.has('use_llm'),
-        ...(provider && { llm_provider: provider }),
+        ...modelFields(fields),
       })
       onImported(item)
     })
