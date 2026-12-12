@@ -20,6 +20,10 @@
         <span lang="zh">中文</span> / <span lang="en">EN</span>
       </button>
     </header>
+    <div class="modes">
+      <button id="single-tab" type="button" aria-controls="preview" aria-pressed="true" data-en="Single job">单条剪藏</button>
+      <button id="batch-tab" type="button" aria-controls="batch" aria-pressed="false" data-en="Batch import" disabled>批量拉取</button>
+    </div>
     <form id="clip" autocomplete="off" novalidate>
       <fieldset id="preview" disabled>
         <label><span data-en="Title">职位名称</span>
@@ -39,18 +43,43 @@
             </select>
           </label>
         </div>
+        <div class="row">
+          <label><span data-en="City">城市</span>
+            <input id="location" maxlength="100">
+          </label>
+          <label><span data-en="Salary">薪资</span>
+            <input id="salary_range" maxlength="100">
+          </label>
+        </div>
         <label><span data-en="Tags">标签</span>
           <span class="hint" data-en="Separate with commas">用中文或英文逗号分隔</span>
           <input id="tags">
         </label>
         <label><span data-en="Raw content">职位描述原文</span>
-          <textarea id="content" rows="6" required minlength="10"></textarea>
+          <textarea id="content" rows="4" required minlength="10"></textarea>
         </label>
+      </fieldset>
+      <fieldset id="batch" hidden>
+        <label class="filter">
+          <input id="exclude-outsourcing" type="checkbox" checked>
+          <span data-en="Exclude outsourcing and staffing firms">自动剔除外包公司</span>
+        </label>
+        <div class="list-heading">
+          <strong data-en="Eligible jobs">可入库岗位</strong>
+          <span id="selection-count"></span>
+        </div>
+        <div class="jobs" id="eligible"></div>
+        <details id="excluded-group" hidden>
+          <summary><span data-en="Excluded outsourcing and staffing jobs">已自动剔除的外包/人力岗位</span> <span id="excluded-count"></span></summary>
+          <div class="jobs" id="excluded"></div>
+        </details>
       </fieldset>
       <label class="connection"><span data-en="Local API">本地 API</span>
         <input id="api-base-url" type="url" value="http://127.0.0.1:8000" required spellcheck="false">
       </label>
       <button type="submit" data-en="Clip to custom-kit" disabled>剪藏到 custom-kit</button>
+      <button id="batch-start" type="button" data-en="Import selected jobs" hidden disabled>批量拉取并入库</button>
+      <button id="stop" type="button" data-en="Stop" hidden>停止</button>
       <p id="status" role="status" data-en="Reading this tab…">正在读取当前页面…</p>
     </form>
   </body>

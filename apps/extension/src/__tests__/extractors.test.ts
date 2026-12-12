@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { extractJobDescription, inferRoleCategory } from "../extractors";
+import { extractJobDescription, extractJobListCards, inferRoleCategory } from "../extractors";
+import { detectOutsourcing } from "../outsourcing";
 
 function extract(html: string, url = "https://jobs.example.org/42", selectedText?: string) {
   return extractJobDescription(new DOMParser().parseFromString(html, "text/html"), url, selectedText);
@@ -12,10 +13,13 @@ describe("site adapters", () => {
       <main class="search-job-result">
         <div class="job-list-box">
           <span class="job-name">前端开发</span><span class="company-name">其他公司</span>
+          <span class="job-area">北京</span><span class="salary">10-15K</span>
           <p>使用 React 开发招聘网站。</p>
         </div>
         <aside class="job-detail-box job-detail">
-          <header class="job-detail-header"><span class="job-name">后端工程师</span>25-40K</header>
+          <header class="job-detail-header"><span class="job-name">后端工程师</span>25-40K·14薪
+            <span class="text-city">深圳·南山区·科技园</span>
+          </header>
           <div class="boss-info-attr">星海科技 · 研发总监</div>
           <div class="job-detail-body">
             <p class="desc">开发 Java 服务。<br>维护 Redis 集群。</p>
@@ -31,6 +35,8 @@ describe("site adapters", () => {
     expect(jd).toMatchObject({
       title: "后端工程师",
       company: "星海科技",
+      location: "深圳",
+      salary_range: "25-40K·14薪",
       raw_content: "开发 Java 服务。\n维护 Redis 集群。",
       role_category: "backend",
       tags: ["backend", "Java", "Redis"],
@@ -67,12 +73,37 @@ describe("site adapters", () => {
     expect(jd).toStrictEqual({
       title: "高级 测试开发工程师",
       company: "星海科技",
+      salary_range: "20-30K",
       role_category: "sdet",
       source_type: "browser_extension",
       source_url: url,
       raw_content: "使用 Python 和 Playwright\n维护自动化测试系统。",
       tags: ["sdet", "Playwright", "Python"],
     });
+  });
+
+  it("keeps header metadata separate from selected text and skills", () => {
+    const { jd } = extract('<div class="job-detail-header">测试开发 工作地点：杭州市 3-5年 18-25K</div>',
+      "https://www.zhipin.com/job_detail/a.html", "开发自动化用例，熟悉 Selenium。");
+    expect(jd).toMatchObject({ location: "杭州", salary_range: "18-25K", tags: ["sdet", "Selenium"] });
+  });
+
+  it("cleans address and pay labels and ignores experience ranges", () => {
+    const { jd } = extract('<div class="location-address">广东省广州市天河区</div>' +
+      '<span class="salary">月薪：15-25K·13薪</span><main>负责 Python 测试工具研发。</main>');
+    expect(jd.location).toBe("广州");
+    expect(jd.salary_range).toBe("15-25K·13薪");
+    const plain = extract("<h1>后端工程师 3-5年</h1><main>负责开发和维护内部平台。</main>").jd;
+    expect(plain.salary_range).toBeUndefined();
+    expect(plain.location).toBeUndefined();
+  });
+
+  it("limits optional fields to 100 Unicode characters", () => {
+    const value = "🌳".repeat(105);
+    const { jd } = extract('<span class="job-location">' + value + '</span><span class="salary">' + value +
+      "</span><main>Build internal tools.</main>");
+    expect(jd.location).toBe("🌳".repeat(100));
+    expect(jd.salary_range).toBe(jd.location);
   });
 
   it("reads the LinkedIn detail pane instead of neighboring job cards", () => {
@@ -110,10 +141,12 @@ describe("site adapters", () => {
       <div class="job-name">
         <div class="company">云杉</div><span class="name">后端开发</span>
       </div>
+      <div class="job_request"><span class="salary">20k-35k</span><span class="city">上海</span></div>
       <dl id="job_detail"><dd class="job_bt"><p>熟悉 Java、Redis 和 SQL。</p></dd></dl>`,
       "https://www.lagou.com/jobs/123.html");
     expect(jd).toMatchObject({
       title: "后端开发", company: "云杉", role_category: "backend", raw_content: "熟悉 Java、Redis 和 SQL。",
+      location: "上海", salary_range: "20k-35k",
     });
   });
 
@@ -144,6 +177,56 @@ describe("site adapters", () => {
       </div>`, "https://" + host + "/jobs/1");
     expect(mode).toBe("site");
     expect(jd.raw_content).toBe("负责开发和维护内部平台。");
+  });
+});
+
+describe("outsourcing signals", () => {
+  it("recognizes vendors and staffing keywords within longer names", () => {
+    for (const name of ["中软国际", "软通动力", "法本", "pAcTeRa", "京北方", "wicresoft", "FESCO", "Adecco", "位来小猎",
+      "人力", "外包", "劳务", "派遣", "人才服务", "猎头", "人事代理", "外服"]) {
+      expect(detectOutsourcing("上海" + name + "有限公司", "开发"), name).toBeTruthy();
+    }
+  });
+
+  it("checks titles and the full job description for dispatch and contracts", () => {
+    for (const signal of ["华为OD", "OD", "驻场", "第三方派驻", "外派", "签三方", "第三方合同", "三方合同",
+      "入驻甲方", "银行驻场", "第三方外包", "劳务派遣", "外协", "驻点"]) {
+      expect(detectOutsourcing("青禾", signal + "开发"), signal).toBeTruthy();
+      expect(detectOutsourcing("青禾", "工程师", "在客户公司工作，" + signal), signal).toBeTruthy();
+    }
+  });
+
+  it("allows integrations, third-party libraries and embedded OD letters", () => {
+    expect(detectOutsourcing("青禾", "Node.js Developer", "集成第三方工具/API，使用第三方API和第三方库。")).toBeNull();
+  });
+});
+
+describe("current Boss job list", () => {
+  it("reads mixed visible cards once and rejects unrelated, missing or foreign detail links", () => {
+    const doc = new DOMParser().parseFromString('' +
+      '<ul class="search-job-result">' +
+      '<li class="job-card-wrapper"><div class="job-card-box">' +
+        '<a class="job-card-left" href="/job_detail/aa.html?lid=1">' +
+          '<span class="job-name">测试开发</span><span class="job-area">上海·浦东新区</span>' +
+          '<span class="salary">20-35K·15薪</span><ul class="tag-list"><li>Python</li><li>本科</li></ul>' +
+        '</a><h3 class="company-name"><a>星海科技</a></h3></div></li>' +
+      '<li class="job-card-left"><a href="/job_detail/bb.html">前端开发</a><span class="company-name">中软国际</span></li>' +
+      '<li><a href="/job_detail/cc.html" class="job-title">华为OD</a><span class="company-name">青禾</span></li>' +
+      '<li><a href="/job_detail/aa.html?lid=2">重复</a><span class="company-name">其他公司</span></li>' +
+      '<li hidden><a href="/job_detail/dd.html">隐藏</a><span class="company-name">其他公司</span></li>' +
+      '<li style="display:none"><a href="/job_detail/ee.html">隐藏</a><span class="company-name">其他公司</span></li>' +
+      '<li><a href="https://other.test/job_detail/ff.html">站外</a><span class="company-name">其他公司</span></li>' +
+      '<li><a href="/company/gg.html">无详情</a><span class="company-name">其他公司</span></li></ul>', "text/html");
+    const cards = extractJobListCards(doc, "https://www.zhipin.com/web/geek/job");
+    expect(cards).toHaveLength(3);
+    expect(cards[0]).toMatchObject({
+      title: "测试开发", company: "星海科技", location: "上海", salary_range: "20-35K·15薪",
+      detailUrl: "https://www.zhipin.com/job_detail/aa.html?lid=1", outsourcingReason: null,
+    });
+    expect(cards[0].summary).toContain("Python");
+    expect(cards[1].outsourcingReason).toBe("中软国际");
+    expect(cards[2].outsourcingReason).toBe("华为OD");
+    expect(extractJobListCards(doc, "https://fakezhipin.com/")).toEqual([]);
   });
 });
 
