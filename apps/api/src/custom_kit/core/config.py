@@ -7,8 +7,11 @@ from typing import Literal
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Resolve repository root `.env` when running from `apps/api` or repo root.
-_ROOT_ENV = Path(__file__).resolve().parents[4] / ".env"
+# Resolve repository root `.env` when running from `apps/api`, repo root, or Docker `/app`.
+_API_ROOT = Path(__file__).resolve().parents[3]
+_REPO_ROOT = _API_ROOT.parent.parent if _API_ROOT.parent.name == "apps" else _API_ROOT
+_ROOT_ENV = _REPO_ROOT / ".env"
+_API_ENV = _API_ROOT / ".env"
 _LOCAL_ENV = Path(".env")
 
 
@@ -17,7 +20,7 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(
         env_prefix="CK_",
-        env_file=(_ROOT_ENV, _LOCAL_ENV),
+        env_file=(_ROOT_ENV, _API_ENV, _LOCAL_ENV),
         env_file_encoding="utf-8",
         extra="ignore",
     )

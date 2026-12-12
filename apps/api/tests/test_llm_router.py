@@ -3,7 +3,7 @@
 import pytest
 from pydantic import BaseModel
 
-from custom_kit.core.config import Settings
+from custom_kit.core.config import _ROOT_ENV, Settings
 from custom_kit.core.exceptions import LLMProviderError, PrivacyViolationError
 from custom_kit.domain.llm import ChatMessage, LLMRequest, LLMResponse, LLMTaskTier
 from custom_kit.infrastructure.llm.mock import MockLLMProvider
@@ -47,6 +47,11 @@ class _FakeRemoteProvider:
 class _ParsedSkillsSchema(BaseModel):
     summary: str
     skills: list[str]
+
+
+def test_root_env_resolves_to_repository_root() -> None:
+    assert _ROOT_ENV.name == ".env"
+    assert (_ROOT_ENV.parent / ".env.example").is_file()
 
 
 def test_is_local_url_detection() -> None:
