@@ -2,14 +2,55 @@
 import { describe, expect, it } from "vitest";
 import { extractJobDescription, inferRoleCategory } from "../extractors";
 
-function extract(html: string, url = "https://jobs.example.org/42") {
-  return extractJobDescription(new DOMParser().parseFromString(html, "text/html"), url);
+function extract(html: string, url = "https://jobs.example.org/42", selectedText?: string) {
+  return extractJobDescription(new DOMParser().parseFromString(html, "text/html"), url, selectedText);
 }
 
 describe("site adapters", () => {
+  it("reads only the active Boss直聘 job in a split-pane search", () => {
+    const { jd, mode } = extract(`
+      <main class="search-job-result">
+        <div class="job-list-box">
+          <span class="job-name">前端开发</span><span class="company-name">其他公司</span>
+          <p>使用 React 开发招聘网站。</p>
+        </div>
+        <aside class="job-detail-box job-detail">
+          <header class="job-detail-header"><span class="job-name">后端工程师</span>25-40K</header>
+          <div class="boss-info-attr">星海科技 · 研发总监</div>
+          <div class="job-detail-body">
+            <p class="desc">开发 Java 服务。<br>维护 Redis 集群。</p>
+          </div>
+          <div class="similar-job-wrapper">
+            <span class="job-name">算法工程师</span><span class="company-name">推荐公司</span>
+            <p>使用 Python 训练大模型。</p>
+          </div>
+        </aside>
+      </main>`, "https://www.zhipin.com/web/geek/job");
+
+    expect(mode).toBe("site");
+    expect(jd).toMatchObject({
+      title: "后端工程师",
+      company: "星海科技",
+      raw_content: "开发 Java 服务。\n维护 Redis 集群。",
+      role_category: "backend",
+      tags: ["backend", "Java", "Redis"],
+    });
+  });
+
+  it("preserves middle dots in company names and removes recommendations inside the description", () => {
+    const { jd, mode } = extract(`
+      <div class="job-detail-box">
+        <span class="company-name">云杉·科技</span>
+        <div class="boss-info-attr">招聘方 · HR</div>
+        <div class="desc">维护自动化测试基础设施。<div class="similar-job-wrapper">其他职位</div></div>
+      </div>`, "https://www.zhipin.com/web/geek/job-recommend");
+    expect(mode).toBe("site");
+    expect(jd).toMatchObject({ company: "云杉·科技", raw_content: "维护自动化测试基础设施。" });
+  });
+
   it("extracts a complete JDCreate from a Boss直聘 detail page", () => {
     const url = "https://www.zhipin.com/job_detail/42.html";
-    const jd = extract(`
+    const { jd, mode } = extract(`
       <h1>搜索结果</h1>
       <div class="job-primary">
         <div class="name"><h1> 高级   测试开发工程师 </h1><span>20-30K</span></div>
@@ -22,6 +63,7 @@ describe("site adapters", () => {
       </section>
       <aside>更多相似岗位</aside>`, url);
 
+    expect(mode).toBe("site");
     expect(jd).toStrictEqual({
       title: "高级 测试开发工程师",
       company: "星海科技",
@@ -34,7 +76,7 @@ describe("site adapters", () => {
   });
 
   it("reads the LinkedIn detail pane instead of neighboring job cards", () => {
-    const jd = extract(`
+    const { jd } = extract(`
       <main>
         <h1>Jobs for you</h1>
         <div class="job-details-jobs-unified-top-card__job-title"><h1>Front-end Engineer</h1></div>
@@ -55,7 +97,7 @@ describe("site adapters", () => {
   });
 
   it("reads a public LinkedIn page", () => {
-    const jd = extract(`
+    const { jd } = extract(`
       <h2 class="top-card-layout__title">Full Stack Developer</h2>
       <a class="topcard__org-name-link">Orchid</a>
       <div class="show-more-less-html__markup">Build services with Node.js.</div>`,
@@ -64,7 +106,7 @@ describe("site adapters", () => {
   });
 
   it("separates the Lagou title, company and job requirements", () => {
-    const jd = extract(`
+    const { jd } = extract(`
       <div class="job-name">
         <div class="company">云杉</div><span class="name">后端开发</span>
       </div>
@@ -76,27 +118,81 @@ describe("site adapters", () => {
   });
 
   it("reads the Liepin description without the section heading", () => {
-    const liepin = extract(`
+    const { jd } = extract(`
       <div class="job-title-box"><span class="name">大模型工程师</span></div>
       <a class="company-name">星河</a>
       <div class="job-describe-box">
         <h2>岗位职责</h2><div class="content">负责 LLM 推理服务开发</div>
       </div>`, "https://www.liepin.com/job/45.shtml");
-    expect(liepin).toMatchObject({
+    expect(jd).toMatchObject({
       title: "大模型工程师", company: "星河", raw_content: "负责 LLM 推理服务开发", role_category: "ai_engineer",
     });
   });
 
   it("recognizes a Maimai job card", () => {
-    const maimai = extract(`
+    const { jd } = extract(`
       <div class="job-title">全栈工程师</div>
       <div class="company-name">青禾</div>
       <div class="job-desc">参与前端和后端系统的开发。</div>`, "https://maimai.cn/jobs/789");
-    expect(maimai).toMatchObject({ title: "全栈工程师", company: "青禾", role_category: "fullstack" });
+    expect(jd).toMatchObject({ title: "全栈工程师", company: "青禾", role_category: "fullstack" });
+  });
+
+  it.each(["lagou.com", "liepin.com", "maimai.cn"])("prefers the description inside a %s wrapper", (host) => {
+    const { jd, mode } = extract(`
+      <div class="job-detail">薪资、福利与推荐职位
+        <div class="job-description">负责开发和维护内部平台。</div>
+      </div>`, "https://" + host + "/jobs/1");
+    expect(mode).toBe("site");
+    expect(jd.raw_content).toBe("负责开发和维护内部平台。");
+  });
+});
+
+describe("selected text", () => {
+  const url = "https://www.zhipin.com/web/geek/jobs";
+  const html = '<div class="job-sec-text">Build Python services.</div>';
+
+  it("uses a normalized selection before a matching site description", () => {
+    const { jd, mode } = extract(html, url, "  Build   APIs\r\n\n  with Go.  ");
+    expect(mode).toBe("selection");
+    expect(jd.raw_content).toBe("Build APIs\nwith Go.");
+    expect(jd.tags).toEqual(["sdet", "Go"]);
+  });
+
+  it("requires ten Unicode characters after normalization", () => {
+    expect(extract(html, url, "   " + "🧪".repeat(9) + "   ").mode).toBe("site");
+    expect(extract(html, url, "1234567890").mode).toBe("selection");
+  });
+
+  it("reads the current selection on other sites when no text is passed", () => {
+    document.body.innerHTML = "<main>Other content <p>Develop internal tools.</p></main>";
+    const selection = window.getSelection()!;
+    selection.selectAllChildren(document.querySelector("p")!);
+    try {
+      const { jd, mode } = extractJobDescription(document, "https://jobs.example.org/42");
+      expect(mode).toBe("selection");
+      expect(jd.raw_content).toBe("Develop internal tools.");
+    } finally {
+      selection.removeAllRanges();
+      document.body.replaceChildren();
+    }
   });
 });
 
 describe("generic extraction and JDCreate limits", () => {
+  it.each(["main", "body"])("marks a <%s> fallback and filters page chrome and job lists", (container) => {
+    const { jd, mode } = extract(`
+      <${container}>
+        <header>Page banner</header><aside>Side links</aside><nav>Navigation</nav><footer>Legal</footer>
+        <div role="navigation">Menu</div><div role="complementary">Related</div>
+        <div role="banner">Account</div><div role="contentinfo">Copyright</div>
+        <div class="similar-job-wrapper">Similar</div><div class="recommend-job-list">Suggested</div>
+        <div class="job-list-box">Other jobs</div><div class="search-job-result">Search</div>
+        <div class="job-detail">Develop internal tools.</div>
+      </${container}>`, "https://www.zhipin.com/web/geek/job");
+    expect(mode).toBe("fallback");
+    expect(jd.raw_content).toBe("Develop internal tools.");
+  });
+
   it("normalizes text, preserves list items and excludes non-content without mutating the page", () => {
     const doc = new DOMParser().parseFromString(`
       <meta property="og:site_name" content="  Oak   &amp; Pine ">
@@ -108,19 +204,21 @@ describe("generic extraction and JDCreate limits", () => {
         <li>Deploy <b>services</b>.</li><span hidden>Hidden</span>
       </main>`, "text/html");
     const original = doc.documentElement.outerHTML;
-    const jd = extractJobDescription(doc, "https://careers.example.com/openings/1");
+    const { jd, mode } = extractJobDescription(doc, "https://careers.example.com/openings/1");
+    expect(mode).toBe("fallback");
     expect(jd.company).toBe("Oak & Pine");
     expect(jd.raw_content).toBe("Build APIs.\nDeploy services.");
     expect(doc.documentElement.outerHTML).toBe(original);
   });
 
   it("falls back per field to document.title, company metadata and article", () => {
-    const jd = extract(`
+    const { jd, mode } = extract(`
       <title>Platform   Engineer</title>
       <meta name="company" content="Pine">
       <meta property="og:site_name" content="Job site">
       <main>Wait</main>
       <article>Build a reliable backend.</article>`, "https://lagou.com/jobs/43");
+    expect(mode).toBe("fallback");
     expect(jd).toMatchObject({
       title: "Platform Engineer", company: "Pine", raw_content: "Build a reliable backend.",
       role_category: "backend",
@@ -128,7 +226,7 @@ describe("generic extraction and JDCreate limits", () => {
   });
 
   it("falls back to body text and ignores site lookalikes in the URL", () => {
-    const jd = extract(
+    const { jd } = extract(
       '<div class="company-name">Decoy</div><p>Develop internal tools.</p>',
       "https://fakezhipin.com/?ref=www.zhipin.com",
     );
@@ -140,7 +238,7 @@ describe("generic extraction and JDCreate limits", () => {
 
   it("clamps by Unicode code point and bounds unique inferred tags", () => {
     const name = "🧪".repeat(201);
-    const jd = extract(
+    const { jd } = extract(
       '<meta name="company" content="' + name + '"><h1>' + name + "</h1>" +
       "<main>Python PYTHON Java JavaScript TypeScript React Vue Docker Redis</main>",
       "https://example.org/" + "x".repeat(1200),
@@ -155,7 +253,7 @@ describe("generic extraction and JDCreate limits", () => {
 
   it("requires ten real characters after cleanup", () => {
     expect(() => extract("<p>  🧪🧪🧪🧪🧪  </p>")).toThrow(/description/);
-    expect(extract("<p>1234567890</p>").raw_content).toBe("1234567890");
+    expect(extract("<p>1234567890</p>").jd.raw_content).toBe("1234567890");
   });
 });
 

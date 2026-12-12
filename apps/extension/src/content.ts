@@ -1,6 +1,6 @@
-import { extractJobDescription, MissingDescriptionError, type JDCreate } from "./extractors";
+import { extractJobDescription, MissingDescriptionError, type ExtractedJob } from "./extractors";
 
-export type ExtractionResult = JDCreate | { error: "noDescription" | "unreadable" };
+export type ExtractionResult = ExtractedJob | { error: "noDescription" | "unreadable" };
 
 function onMessage(
   message: { type?: string },

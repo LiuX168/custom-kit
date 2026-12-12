@@ -16,7 +16,18 @@ const content = document.querySelector<HTMLTextAreaElement>("#content")!;
 const api = document.querySelector<HTMLInputElement>("#api-base-url")!;
 const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
 const status = document.querySelector<HTMLElement>("#status")!;
-const reviewMessage = { zh: "请核对职位信息，确认后保存到本机。", en: "Review the listing before saving it locally." };
+const reviewMessages = {
+  selection: {
+    zh: "已提取你选中的职位描述，核对后点击剪藏。",
+    en: "Captured your selected text. Review before saving.",
+  },
+  site: { zh: "请核对职位信息，确认后保存到本机。", en: "Review the listing before saving it locally." },
+  fallback: {
+    zh: "未找到准确的职位描述区域，已提取页面正文。请划选 JD 正文后重新打开剪藏工具，或在上方精简内容。",
+    en: "No site-specific job description found. Using page content. Highlight the JD text and reopen the clipper, or trim the text above.",
+  },
+};
+let extractionMode: keyof typeof reviewMessages = "site";
 let locale: Locale = "zh";
 
 // Only replace captions. Draft values and the current save state survive a language change.
@@ -41,9 +52,13 @@ function setLocale(next: Locale): void {
   toggle.setAttribute("aria-label", toggle.title);
 }
 
-function show(message: Copy, state: "info" | "error" | "success" = "info"): void {
+function show(message: Copy, state: "info" | "warning" | "error" | "success" = "info"): void {
   setCaption(status, message);
   status.dataset.state = state;
+}
+
+function showReview(): void {
+  show(reviewMessages[extractionMode], extractionMode === "fallback" ? "warning" : "info");
 }
 
 toggle.addEventListener("click", async () => {
@@ -82,7 +97,7 @@ api.addEventListener("change", async () => {
   const apiBaseUrl = localApiBase();
   if (!apiBaseUrl) return;
   api.value = apiBaseUrl;
-  if (!submit.disabled) show(reviewMessage);
+  if (!submit.disabled) showReview();
   try {
     await chrome.storage.local.set({ apiBaseUrl });
   } catch {
@@ -113,18 +128,20 @@ async function openPopup(): Promise<void> {
     return;
   }
 
-  source.textContent = new URL(result.source_url).hostname;
-  source.title = result.source_url;
+  const { jd, mode } = result;
+  extractionMode = mode;
+  source.textContent = new URL(jd.source_url).hostname;
+  source.title = jd.source_url;
   // Show extracted defaults as localized placeholders, keeping the API values unchanged.
-  title.required = result.title !== UNTITLED_JOB;
-  title.value = title.required ? result.title : "";
-  company.value = result.company === UNKNOWN_COMPANY ? "" : result.company;
-  role.value = result.role_category;
-  tags.value = result.tags.join(", ");
-  content.value = result.raw_content;
+  title.required = jd.title !== UNTITLED_JOB;
+  title.value = title.required ? jd.title : "";
+  company.value = jd.company === UNKNOWN_COMPANY ? "" : jd.company;
+  role.value = jd.role_category;
+  tags.value = jd.tags.join(", ");
+  content.value = jd.raw_content;
   preview.disabled = false;
   submit.disabled = false;
-  if (settings) show(reviewMessage);
+  if (settings) showReview();
   else show({
     zh: "无法读取设置，请在保存前确认默认 API 地址。",
     en: "Could not read settings. Check the default API address before saving.",

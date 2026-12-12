@@ -20,7 +20,10 @@ const button = () => document.querySelector<HTMLButtonElement>('button[type="sub
 const toggle = () => document.querySelector<HTMLButtonElement>("#locale")!;
 const roles = () => Array.from(document.querySelectorAll("#role option"), (option) => option.textContent);
 
-async function openPopup(settings: { apiBaseUrl?: string; uiLocale?: string } = {}, result: ExtractionResult = listing) {
+async function openPopup(
+  settings: { apiBaseUrl?: string; uiLocale?: string } = {},
+  result: ExtractionResult = { jd: listing, mode: "site" },
+) {
   document.documentElement.innerHTML = readFileSync("public/popup.html", "utf8");
   const local = { get: vi.fn().mockResolvedValue(settings), set: vi.fn().mockResolvedValue(undefined) };
   const executeScript = vi.fn().mockResolvedValue([]);
@@ -72,6 +75,28 @@ it("defaults to Chinese and remembers language changes without replacing edits",
   expect(request).not.toHaveBeenCalled();
 });
 
+it.each([
+  ["selection", "info", "已提取你选中的职位描述，核对后点击剪藏。", "Captured your selected text. Review before saving."],
+  ["fallback", "warning", "已提取页面正文。请划选 JD 正文", "Using page content. Highlight the JD text"],
+] as const)("translates the %s notice and submits only JDCreate", async (mode, state, zh, en) => {
+  const { request } = await openPopup({}, { jd: listing, mode });
+  expect(status()).toContain(zh);
+  expect(document.querySelector("#status")!.getAttribute("data-state")).toBe(state);
+  toggle().click();
+  expect(status()).toContain(en);
+  input("api-base-url").dispatchEvent(new Event("change"));
+  expect(status()).toContain(en);
+  expect(request).not.toHaveBeenCalled();
+
+  request.mockResolvedValue(Response.json({ id: "jd-42" }, { status: 201 }));
+  button().click();
+  await vi.waitFor(() => expect(status()).toBe("Saved JD jd-42"));
+  const [url, options] = request.mock.calls[0];
+  expect(url).toBe("http://127.0.0.1:8000/api/v1/jds");
+  expect(options?.method).toBe("POST");
+  expect(JSON.parse(String(options?.body))).toStrictEqual(listing);
+});
+
 it("injects only in the active tab, previews locally and posts edited fields once", async () => {
   const { local, executeScript, sendMessage, request } = await openPopup();
   expect(executeScript).toHaveBeenCalledWith({ target: { tabId: 7 }, files: ["content.js"] });
@@ -113,7 +138,7 @@ it("injects only in the active tab, previews locally and posts edited fields onc
 
 it("localizes placeholders and missing-ID warnings without translating the API payload", async () => {
   const job = { ...listing, title: "Untitled job", company: "Unknown" };
-  const { request } = await openPopup({ uiLocale: "unsupported" }, job);
+  const { request } = await openPopup({ uiLocale: "unsupported" }, { jd: job, mode: "site" });
   expect(input("title").value).toBe("");
   expect(input("title").placeholder).toBe("未命名职位");
   expect(input("company").value).toBe("");
