@@ -1,0 +1,63 @@
+"""Application configuration backed by environment variables."""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Resolve repository root `.env` when running from `apps/api` or repo root.
+_ROOT_ENV = Path(__file__).resolve().parents[4] / ".env"
+_LOCAL_ENV = Path(".env")
+
+
+class Settings(BaseSettings):
+    """Typed application settings with `CK_` env prefix."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="CK_",
+        env_file=(_ROOT_ENV, _LOCAL_ENV),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # Application
+    app_name: str = "custom-kit"
+    env: Literal["development", "test", "production"] = "development"
+    log_level: str = "INFO"
+    api_host: str = "127.0.0.1"
+    api_port: int = 8000
+    cors_origins: list[str] = Field(
+        default_factory=lambda: [
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+            "http://localhost:3000",
+        ]
+    )
+
+    # Storage (SQLite local-first by default)
+    database_url: str = "sqlite:///./data/custom_kit.db"
+
+    # Three-Layer Privacy Firewall settings
+    privacy_strict_mode: bool = True
+    privacy_allow_cloud_for_sensitive: bool = False
+
+    # Local Sensitive Tier LLM (for closed-source repo/document abstraction)
+    local_llm_provider: Literal["mock", "openai_compatible"] = "mock"
+    local_llm_base_url: str = "http://localhost:11434/v1"
+    local_llm_api_key: str = "ollama"
+    local_llm_model: str = "qwen2.5-coder:7b"
+
+    # Cloud Reasoning Tier LLM (for sanitized JD analysis, resume tailoring & interview prep)
+    cloud_llm_provider: Literal["mock", "openai_compatible"] = "mock"
+    cloud_llm_base_url: str = "https://api.deepseek.com/v1"
+    cloud_llm_api_key: str = ""
+    cloud_llm_model: str = "deepseek-chat"
+    llm_timeout_seconds: float = 60.0
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return cached settings instance."""
+    return Settings()

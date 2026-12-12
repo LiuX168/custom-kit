@@ -1,0 +1,106 @@
+"""Core ORM tables representing JDs, personal evidence, privacy rules, resumes, and interviews."""
+
+from typing import Any
+
+from sqlalchemy import JSON, Boolean, ForeignKey, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column
+
+from custom_kit.infrastructure.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
+
+
+class JobDescriptionTable(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Persisted job descriptions ingested from manual paste, files, or browser extension."""
+
+    __tablename__ = "job_descriptions"
+
+    title: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
+    company: Mapped[str] = mapped_column(String(200), nullable=False, default="Unknown")
+    role_category: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="sdet", index=True
+    )
+    source_type: Mapped[str] = mapped_column(String(32), nullable=False, default="manual_paste")
+    source_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    raw_content: Mapped[str] = mapped_column(Text, nullable=False)
+    parsed_skills: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    tags: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+
+
+class EvidenceItemTable(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Structured evidence cards extracted from local Git repos, docs, and metric interviews."""
+
+    __tablename__ = "evidence_items"
+
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    source_type: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    source_ref: Mapped[str] = mapped_column(String(1000), nullable=False)
+    raw_local_metadata: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    sanitized_summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    tech_stack: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    metrics: Mapped[dict[str, str]] = mapped_column(JSON, nullable=False, default=dict)
+    privacy_status: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default="pending_review",
+        index=True,
+    )
+
+
+class PrivacyRuleTable(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """User-configured company/project redaction dictionary persisted locally."""
+
+    __tablename__ = "privacy_rules"
+
+    pattern: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    replacement: Mapped[str] = mapped_column(String(255), nullable=False)
+    is_regex: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+
+class ResumeVersionTable(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """JD-tailored resume versions with traceable bullet-to-evidence mappings."""
+
+    __tablename__ = "resume_versions"
+
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    target_jd_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("job_descriptions.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    content_markdown: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    structured_payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    match_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class InterviewQuestionTable(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Deep-dive project interrogation and JD-gap interview questions."""
+
+    __tablename__ = "interview_questions"
+
+    resume_version_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("resume_versions.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    category: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    question: Mapped[str] = mapped_column(Text, nullable=False)
+    follow_up_chain: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    answer_outline: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    evidence_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+
+
+class LLMAuditLogTable(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Audit trail for every LLM call to track privacy posture and token cost."""
+
+    __tablename__ = "llm_audit_logs"
+
+    task_name: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    tier: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    provider: Mapped[str] = mapped_column(String(64), nullable=False)
+    model: Mapped[str] = mapped_column(String(128), nullable=False)
+    sanitized_approved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    prompt_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    completion_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    total_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

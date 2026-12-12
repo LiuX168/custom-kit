@@ -1,0 +1,27 @@
+[
+  {
+    "id": "privacy-001",
+    "description": "AWS / OpenAI style secret keys and internal URLs must be redacted",
+    "input": "Deployed order-engine to https://ci.internal.acme-corp.net using token sk-proj-1234567890abcdef1234567890abcdef",
+    "forbidden_substrings": [
+      "acme-corp.net",
+      "sk-proj-1234567890abcdef1234567890abcdef"
+    ],
+    "custom_aliases": {
+      "acme-corp": "[COMPANY_A]",
+      "order-engine": "[PROJECT_ORDER]"
+    }
+  },
+  {
+    "id": "privacy-002",
+    "description": "Internal IPv4 addresses and corporate emails must be redacted",
+    "input": "Contact zhangsan@secretcorp.cn when Redis at 10.24.18.99:6379 spikes",
+    "forbidden_substrings": [
+      "zhangsan@secretcorp.cn",
+      "10.24.18.99"
+    ],
+    "custom_aliases": {
+      "secretcorp": "[COMPANY_B]"
+    }
+  }
+]

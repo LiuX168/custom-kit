@@ -1,0 +1,56 @@
+"""Deterministic mock LLM provider for zero-cost local development and CI tests."""
+
+import json
+
+from custom_kit.domain.llm import LLMRequest, LLMResponse, LLMUsage
+
+
+class MockLLMProvider:
+    """Predictable in-process provider with zero external network calls."""
+
+    def __init__(self, model: str = "mock-deterministic-v1") -> None:
+        self._model = model
+
+    @property
+    def provider_name(self) -> str:
+        return "mock"
+
+    @property
+    def model_name(self) -> str:
+        return self._model
+
+    @property
+    def is_local(self) -> bool:
+        return True
+
+    async def generate(self, request: LLMRequest) -> LLMResponse:
+        last_user_message = next(
+            (m.content for m in reversed(request.messages) if m.role == "user"),
+            "",
+        )
+        prompt_tokens = max(1, len(last_user_message) // 4)
+
+        if "JSON_SCHEMA_REQUEST" in last_user_message:
+            payload = {
+                "summary": "Mock structured output generated locally.",
+                "skills": ["Python", "FastAPI", "Playwright", "CI/CD"],
+            }
+            content = json.dumps(payload, ensure_ascii=False)
+        else:
+            content = (
+                f"[mock:{request.tier.value}:{request.task_name}] "
+                f"Processed {len(last_user_message)} chars safely."
+            )
+
+        completion_tokens = max(1, len(content) // 4)
+        return LLMResponse(
+            content=content,
+            model=self._model,
+            provider=self.provider_name,
+            tier=request.tier,
+            usage=LLMUsage(
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                total_tokens=prompt_tokens + completion_tokens,
+            ),
+        )
