@@ -50,10 +50,21 @@ class Settings(BaseSettings):
     local_llm_model: str = "qwen2.5-coder:7b"
 
     # Cloud Reasoning Tier LLM (for sanitized JD analysis, resume tailoring & interview prep)
-    cloud_llm_provider: Literal["mock", "openai_compatible"] = "mock"
+    # "auto" selects DeepSeek -> OpenAI -> openai_compatible -> mock based on configured API keys.
+    cloud_llm_provider: Literal["auto", "mock", "deepseek", "openai", "openai_compatible"] = "mock"
     cloud_llm_base_url: str = "https://api.deepseek.com/v1"
     cloud_llm_api_key: str = ""
     cloud_llm_model: str = "deepseek-chat"
+
+    # Named cloud provider profiles (fill API keys in `.env`; leave blank when unused)
+    deepseek_api_key: str = ""
+    deepseek_base_url: str = "https://api.deepseek.com/v1"
+    deepseek_model: str = "deepseek-chat"
+
+    openai_api_key: str = ""
+    openai_base_url: str = "https://api.openai.com/v1"
+    openai_model: str = "gpt-4o-mini"
+
     llm_timeout_seconds: float = 60.0
 
 

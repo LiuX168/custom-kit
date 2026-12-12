@@ -9,21 +9,128 @@ from pydantic import BaseModel, ValidationError
 
 from custom_kit.core.config import Settings
 from custom_kit.core.exceptions import LLMProviderError, PrivacyViolationError
-from custom_kit.domain.llm import ChatMessage, LLMRequest, LLMResponse, LLMTaskTier
+from custom_kit.domain.llm import (
+    ChatMessage,
+    CloudProviderName,
+    LLMRequest,
+    LLMResponse,
+    LLMTaskTier,
+)
 from custom_kit.infrastructure.llm.base import LLMProvider
 from custom_kit.infrastructure.llm.mock import MockLLMProvider
-from custom_kit.infrastructure.llm.openai_compatible import OpenAICompatibleProvider
+from custom_kit.infrastructure.llm.openai_compatible import OpenAICompatibleProvider, is_local_url
 
 SchemaT = TypeVar("SchemaT", bound=BaseModel)
 
+_THINK_BLOCK_PATTERN = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 _CODE_FENCE_PATTERN = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL)
 
 
 def _strip_json_fences(raw_text: str) -> str:
-    """Remove optional Markdown fenced code block wrappers around JSON payloads."""
-    cleaned = raw_text.strip()
+    """Remove optional reasoning blocks and Markdown code fences around JSON payloads."""
+    cleaned = _THINK_BLOCK_PATTERN.sub("", raw_text).strip()
     match = _CODE_FENCE_PATTERN.match(cleaned)
     return match.group(1).strip() if match else cleaned
+
+
+def _resolve_cloud_provider(
+    settings: Settings,
+    override: CloudProviderName | None = None,
+) -> tuple[LLMProvider, CloudProviderName]:
+    selected = override or settings.cloud_llm_provider
+    if selected == "auto":
+        if settings.deepseek_api_key.strip():
+            selected = "deepseek"
+        elif settings.openai_api_key.strip():
+            selected = "openai"
+        elif settings.cloud_llm_api_key.strip():
+            selected = "openai_compatible"
+        else:
+            selected = "mock"
+
+    if selected == "deepseek":
+        api_key = settings.deepseek_api_key.strip()
+        if override is not None and not api_key and not is_local_url(settings.deepseek_base_url):
+            raise LLMProviderError("Missing CK_DEEPSEEK_API_KEY in .env.")
+        return (
+            OpenAICompatibleProvider(
+                base_url=settings.deepseek_base_url,
+                api_key=api_key,
+                model=settings.deepseek_model,
+                timeout_seconds=settings.llm_timeout_seconds,
+                provider_label="deepseek",
+            ),
+            "deepseek",
+        )
+
+    if selected == "openai":
+        api_key = settings.openai_api_key.strip()
+        if override is not None and not api_key and not is_local_url(settings.openai_base_url):
+            raise LLMProviderError("Missing CK_OPENAI_API_KEY in .env.")
+        return (
+            OpenAICompatibleProvider(
+                base_url=settings.openai_base_url,
+                api_key=api_key,
+                model=settings.openai_model,
+                timeout_seconds=settings.llm_timeout_seconds,
+                provider_label="openai",
+            ),
+            "openai",
+        )
+
+    if selected == "openai_compatible":
+        api_key = settings.cloud_llm_api_key.strip()
+        if override is not None and not api_key and not is_local_url(settings.cloud_llm_base_url):
+            raise LLMProviderError("Missing CK_CLOUD_LLM_API_KEY in .env.")
+        return (
+            OpenAICompatibleProvider(
+                base_url=settings.cloud_llm_base_url,
+                api_key=api_key,
+                model=settings.cloud_llm_model,
+                timeout_seconds=settings.llm_timeout_seconds,
+            ),
+            "openai_compatible",
+        )
+
+    return MockLLMProvider(model=f"mock-cloud:{settings.cloud_llm_model}"), "mock"
+
+
+def _describe_cloud_profiles(
+    settings: Settings, active_id: CloudProviderName
+) -> list[dict[str, object]]:
+    profiles: list[dict[str, object]] = [
+        {
+            "id": "deepseek",
+            "label": "DeepSeek",
+            "model": settings.deepseek_model,
+            "configured": bool(
+                settings.deepseek_api_key.strip() or is_local_url(settings.deepseek_base_url)
+            ),
+            "is_default": active_id == "deepseek",
+        },
+        {
+            "id": "openai",
+            "label": "OpenAI",
+            "model": settings.openai_model,
+            "configured": bool(
+                settings.openai_api_key.strip() or is_local_url(settings.openai_base_url)
+            ),
+            "is_default": active_id == "openai",
+        },
+    ]
+    if settings.cloud_llm_provider == "openai_compatible" or settings.cloud_llm_api_key.strip():
+        profiles.append(
+            {
+                "id": "openai_compatible",
+                "label": "OpenAI-Compatible",
+                "model": settings.cloud_llm_model,
+                "configured": bool(
+                    settings.cloud_llm_api_key.strip() or is_local_url(settings.cloud_llm_base_url)
+                ),
+                "is_default": active_id == "openai_compatible",
+            }
+        )
+    return profiles
 
 
 class HybridLLMRouter:
@@ -37,12 +144,14 @@ class HybridLLMRouter:
         privacy_strict_mode: bool = True,
         allow_cloud_for_sensitive: bool = False,
         audit_hook: Callable[[LLMRequest, LLMResponse], None] | None = None,
+        cloud_providers: list[dict[str, object]] | None = None,
     ) -> None:
         self._local_provider = local_provider
         self._cloud_provider = cloud_provider
         self._privacy_strict_mode = privacy_strict_mode
         self._allow_cloud_for_sensitive = allow_cloud_for_sensitive
         self._audit_hook = audit_hook
+        self._cloud_providers = cloud_providers or []
 
     @classmethod
     def from_settings(
@@ -50,6 +159,7 @@ class HybridLLMRouter:
         settings: Settings,
         *,
         audit_hook: Callable[[LLMRequest, LLMResponse], None] | None = None,
+        cloud_provider: CloudProviderName | None = None,
     ) -> "HybridLLMRouter":
         """Build a router instance directly from typed application settings."""
         local_provider: LLMProvider
@@ -63,23 +173,16 @@ class HybridLLMRouter:
         else:
             local_provider = MockLLMProvider(model=f"mock-local:{settings.local_llm_model}")
 
-        cloud_provider: LLMProvider
-        if settings.cloud_llm_provider == "openai_compatible":
-            cloud_provider = OpenAICompatibleProvider(
-                base_url=settings.cloud_llm_base_url,
-                api_key=settings.cloud_llm_api_key,
-                model=settings.cloud_llm_model,
-                timeout_seconds=settings.llm_timeout_seconds,
-            )
-        else:
-            cloud_provider = MockLLMProvider(model=f"mock-cloud:{settings.cloud_llm_model}")
+        resolved_cloud, active_cloud_id = _resolve_cloud_provider(settings, override=cloud_provider)
+        profiles = _describe_cloud_profiles(settings, active_cloud_id)
 
         return cls(
             local_provider=local_provider,
-            cloud_provider=cloud_provider,
+            cloud_provider=resolved_cloud,
             privacy_strict_mode=settings.privacy_strict_mode,
             allow_cloud_for_sensitive=settings.privacy_allow_cloud_for_sensitive,
             audit_hook=audit_hook,
+            cloud_providers=profiles,
         )
 
     def _select_provider(self, request: LLMRequest) -> LLMProvider:
@@ -153,4 +256,5 @@ class HybridLLMRouter:
                 "model": self._cloud_provider.model_name,
                 "is_local": self._cloud_provider.is_local,
             },
+            "cloud_providers": self._cloud_providers,
         }

@@ -4,6 +4,7 @@ import {
   RefreshCw, Server, ShieldCheck, X,
 } from 'lucide-react'
 import { api } from './api/client'
+import { CloudProvidersProvider } from './components/ui'
 import { useLoad } from './hooks'
 import { I18nProvider, useI18n } from './i18n'
 import { Overview } from './views/Overview'
@@ -126,14 +127,16 @@ function Workbench() {
       </aside>
       {menu && <button type="button" aria-label={nav.dismiss} onClick={() => setMenu(false)}
         className="fixed inset-0 z-10 bg-slate-950/25 lg:hidden" />}
-      <main id="main" tabIndex={-1} className="mx-auto flex w-full max-w-[1420px] flex-col gap-5 px-4 py-6 outline-none sm:gap-6 sm:px-7 sm:py-8 xl:px-10 xl:py-10 2xl:px-14">
-        {page === 'overview' && <Overview system={system} />}
-        {page === 'jobs' && <Jobs showForm={option === 'add'} />}
-        {page === 'evidence' && <Evidence option={option} />}
-        {page === 'privacy' && <Privacy />}
-        {page === 'resumes' && <Resumes />}
-        {page === 'interviews' && <Interviews initialResume={option} />}
-      </main>
+      <CloudProvidersProvider providers={status?.privacy_and_llm.cloud_providers ?? []}>
+        <main id="main" tabIndex={-1} className="mx-auto flex w-full max-w-[1420px] flex-col gap-5 px-4 py-6 outline-none sm:gap-6 sm:px-7 sm:py-8 xl:px-10 xl:py-10 2xl:px-14">
+          {page === 'overview' && <Overview system={system} />}
+          {page === 'jobs' && <Jobs showForm={option === 'add'} />}
+          {page === 'evidence' && <Evidence option={option} />}
+          {page === 'privacy' && <Privacy />}
+          {page === 'resumes' && <Resumes />}
+          {page === 'interviews' && <Interviews initialResume={option} />}
+        </main>
+      </CloudProvidersProvider>
     </div>
   )
 }

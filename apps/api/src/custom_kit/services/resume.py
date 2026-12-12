@@ -97,7 +97,11 @@ class ResumeService:
         title, skills = self._target(payload.target_jd_id, payload.role_category)
         cards, _ = self._approved_evidence(payload.evidence_ids)
         if payload.use_llm and router is None:
-            router = HybridLLMRouter.from_settings(settings, audit_hook=self._record_audit)
+            router = HybridLLMRouter.from_settings(
+                settings,
+                audit_hook=self._record_audit,
+                cloud_provider=payload.llm_provider,
+            )
         structured, markdown, score = await resume_engine.generate_tailored_resume(
             target_title=title,
             target_skills=skills,

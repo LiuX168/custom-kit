@@ -1,7 +1,20 @@
 import { AlertCircle, LoaderCircle, Trash2, X, type LucideIcon } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
-import type { Locale } from '../api/types'
+import { createContext, useContext, useState, type ReactNode } from 'react'
+import type { CloudProviderName, CloudProviderProfile, Locale } from '../api/types'
 import { localeTag, useI18n } from '../i18n'
+
+const CloudProvidersContext = createContext<CloudProviderProfile[]>([])
+
+export function CloudProvidersProvider({ providers, children }: {
+  providers: CloudProviderProfile[]
+  children: ReactNode
+}) {
+  return <CloudProvidersContext.Provider value={providers}>{children}</CloudProvidersContext.Provider>
+}
+
+export function useCloudProviders() {
+  return useContext(CloudProvidersContext)
+}
 
 export function Heading({ title, description, children }: {
   title: string
@@ -117,14 +130,46 @@ export function Tags({ items, tone = '' }: { items: string[]; tone?: string }) {
   )
 }
 
+export function CloudProviderSelect({ value, onChange, name, disabled }: {
+  value?: string
+  onChange?: (value: CloudProviderName | '') => void
+  name?: string
+  disabled?: boolean
+}) {
+  const { t } = useI18n()
+  const providers = useCloudProviders()
+  if (!providers.length) return null
+  return (
+    <select name={name} aria-label={t.common.modelProvider} disabled={disabled}
+      className="min-h-8! max-w-full py-1! text-xs!"
+      value={value} onChange={onChange ? event => onChange(event.target.value as CloudProviderName | '') : undefined}>
+      <option value="">{t.common.defaultProvider}</option>
+      {providers.map(item => (
+        <option key={item.id} value={item.id} disabled={!item.configured}>
+          {item.label} · {item.model} ({item.configured ? t.common.configured : t.common.notConfigured})
+        </option>
+      ))}
+    </select>
+  )
+}
+
 export function ModelOption({ children }: { children: ReactNode }) {
   const { t } = useI18n()
+  const [enabled, setEnabled] = useState(false)
   return (
-    <label className="check">
-      <input type="checkbox" name="use_llm" />
-      <span>{t.common.useLLM} <span className="font-normal text-muted">· {children}</span></span>
-    </label>
+    <div className="stack gap-2">
+      <label className="check">
+        <input type="checkbox" name="use_llm" checked={enabled} onChange={e => setEnabled(e.target.checked)} />
+        <span>{t.common.useLLM} <span className="font-normal text-muted">· {children}</span></span>
+      </label>
+      {enabled && <div className="pl-6"><CloudProviderSelect name="llm_provider" /></div>}
+    </div>
   )
+}
+
+export function providerField(fields: FormData): CloudProviderName | undefined {
+  const value = textField(fields, 'llm_provider')
+  return value ? value as CloudProviderName : undefined
 }
 
 export function textField(fields: FormData, name: string) {

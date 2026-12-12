@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it } from 'vitest'
 import App from '../App'
-import { card, job, mockApi, question, resume } from './fixtures'
+import { card, job, mockApi, question, resume, status } from './fixtures'
 
 beforeEach(() => localStorage.setItem('custom-kit-locale', 'en'))
 
@@ -223,4 +223,36 @@ it('appends redacted notes and links a newly captured metric to the pending revi
   await user.click(link)
   expect(await screen.findByRole('heading', { name: pending.title })).toBeTruthy()
   expect(calls.at(-1)?.params.get('privacy_status')).toBe('pending_review')
+})
+
+it('lets the user select a configured cloud provider when Use LLM is enabled', async () => {
+  const user = userEvent.setup()
+  const calls = mockApi({
+    'GET /system/status': () => ({
+      ...status,
+      privacy_and_llm: {
+        ...status.privacy_and_llm,
+        cloud_providers: [
+          { id: 'deepseek', label: 'DeepSeek', model: 'deepseek-chat', configured: false, is_default: false },
+          { id: 'openai', label: 'OpenAI', model: 'gpt-4o-mini', configured: true, is_default: true },
+        ],
+      },
+    }),
+    'POST /resumes/generate': body => ({ ...resume, ...body, id: 'r3' }),
+  })
+  window.history.replaceState(null, '', '/#resumes')
+  render(<App />)
+  await screen.findByRole('option', { name: /Platform Engineer/ })
+  expect(screen.queryByLabelText('Model provider')).toBeNull()
+  await user.click(screen.getByLabelText(/Use LLM/))
+  const select = screen.getByLabelText('Model provider') as HTMLSelectElement
+  const deepseekOption = screen.getByRole('option', { name: /DeepSeek/ }) as HTMLOptionElement
+  expect(deepseekOption.disabled).toBe(true)
+  await user.selectOptions(select, 'openai')
+  await user.click(screen.getByRole('button', { name: 'Generate resume' }))
+  await screen.findByRole('heading', { name: 'Platform Engineer' })
+  expect(calls.find(c => c.route === 'POST /resumes/generate')?.body).toMatchObject({
+    use_llm: true,
+    llm_provider: 'openai',
+  })
 })

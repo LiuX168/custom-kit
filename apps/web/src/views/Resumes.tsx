@@ -3,7 +3,7 @@ import { CircleGauge, ClipboardCheck, FilePlus2, FileText, Info, Target } from '
 import { allPages, api } from '../api/client'
 import type { DiagnosisRequest, DiagnosisResult, ResumeVersionRead } from '../api/types'
 import { ResumeViewer } from '../components/ResumeViewer'
-import { dateTime, Empty, ErrorNotice, Heading, LoadState, ModelOption, PanelTitle, Tags, textField } from '../components/ui'
+import { dateTime, Empty, ErrorNotice, Heading, LoadState, ModelOption, PanelTitle, providerField, Tags, textField } from '../components/ui'
 import { useAction, useLoad } from '../hooks'
 import { useI18n } from '../i18n'
 
@@ -80,12 +80,14 @@ function Tailor({ onCreate }: { onCreate: (resume: ResumeVersionRead) => void })
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
     generate.run(async () => {
+      const llmProvider = providerField(fields)
       const resume = await api.generateResume({
         ...(mode === 'job' ? { target_jd_id: job?.id } : { role_category: role }),
         name: textField(fields, 'name') || target || copy.name,
         candidate_name: textField(fields, 'candidate_name') || copy.candidate,
         contact_line: textField(fields, 'contact_line'),
         use_llm: fields.has('use_llm'),
+        ...(llmProvider ? { llm_provider: llmProvider } : {}),
       })
       onCreate(resume)
     })

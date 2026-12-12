@@ -95,8 +95,9 @@ function Tier({ local = false, tier }: { local?: boolean; tier: LLMTier }) {
 }
 
 function SystemPanel({ status }: { status?: SystemStatus }) {
-  const { t: { overview, approval } } = useI18n()
+  const { t: { common, overview, approval } } = useI18n()
   const posture = status?.privacy_and_llm
+  const providers = posture?.cloud_providers ?? []
   return (
     <section className="panel">
       <PanelTitle title={overview.system}>
@@ -122,6 +123,15 @@ function SystemPanel({ status }: { status?: SystemStatus }) {
           </div>
           <Tier local tier={posture.local_tier} />
           <Tier tier={posture.cloud_tier} />
+          {providers.length > 0 && (
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-3">
+              {providers.map(item => (
+                <span key={item.id} className={`tag ${item.configured ? 'good' : ''}`}>
+                  {item.label} · {item.model} · {item.configured ? common.configured : common.notConfigured}
+                </span>
+              ))}
+            </div>
+          )}
         </div> :
         <p className="my-6 text-muted">{overview.waiting}</p>}
     </section>

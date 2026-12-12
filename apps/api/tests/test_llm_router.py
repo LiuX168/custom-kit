@@ -3,14 +3,16 @@
 import pytest
 from pydantic import BaseModel
 
+from custom_kit.core.config import Settings
 from custom_kit.core.exceptions import LLMProviderError, PrivacyViolationError
 from custom_kit.domain.llm import ChatMessage, LLMRequest, LLMResponse, LLMTaskTier
 from custom_kit.infrastructure.llm.mock import MockLLMProvider
 from custom_kit.infrastructure.llm.openai_compatible import (
     OpenAICompatibleProvider,
+    _uses_reasoning_params,
     is_local_url,
 )
-from custom_kit.infrastructure.llm.router import HybridLLMRouter
+from custom_kit.infrastructure.llm.router import HybridLLMRouter, _strip_json_fences
 
 
 class _FakeRemoteProvider:
@@ -138,3 +140,68 @@ async def test_generate_structured_raises_on_invalid_schema() -> None:
 
     with pytest.raises(LLMProviderError):
         await router.generate_structured(req, _ParsedSkillsSchema)
+
+
+def test_strip_json_fences_handles_think_blocks() -> None:
+    raw = '<think>reasoning steps</think>\n```json\n{"summary": "ok", "skills": ["Go"]}\n```'
+    assert _strip_json_fences(raw) == '{"summary": "ok", "skills": ["Go"]}'
+
+
+def test_uses_reasoning_params_detects_openai_reasoning_models() -> None:
+    assert _uses_reasoning_params("gpt-4o-mini") is False
+    assert _uses_reasoning_params("deepseek-chat") is False
+    assert _uses_reasoning_params("gpt-5-mini") is True
+    assert _uses_reasoning_params("o4-mini") is True
+    assert _uses_reasoning_params("openai/o3-mini") is True
+
+
+def test_from_settings_resolves_deepseek_openai_and_auto() -> None:
+    base = Settings(
+        _env_file=None,
+        cloud_llm_provider="auto",
+        deepseek_api_key="",
+        openai_api_key="",
+        cloud_llm_api_key="",
+    )
+    mock_router = HybridLLMRouter.from_settings(base)
+    posture = mock_router.describe_posture()
+    assert posture["cloud_tier"]["provider"] == "mock"  # type: ignore[index]
+    profiles = posture["cloud_providers"]
+    assert isinstance(profiles, list)
+    assert [p["id"] for p in profiles] == ["deepseek", "openai"]
+    assert all(p["configured"] is False for p in profiles)
+
+    both = Settings(
+        _env_file=None,
+        cloud_llm_provider="auto",
+        deepseek_api_key="sk-ds-test",
+        deepseek_model="deepseek-chat",
+        openai_api_key="sk-oa-test",
+        openai_model="gpt-4.1-mini",
+    )
+    auto_router = HybridLLMRouter.from_settings(both)
+    assert auto_router.describe_posture()["cloud_tier"] == {
+        "provider": "deepseek",
+        "model": "deepseek-chat",
+        "is_local": False,
+    }
+
+    openai_router = HybridLLMRouter.from_settings(both, cloud_provider="openai")
+    assert openai_router.describe_posture()["cloud_tier"] == {
+        "provider": "openai",
+        "model": "gpt-4.1-mini",
+        "is_local": False,
+    }
+
+
+def test_from_settings_rejects_unconfigured_explicit_provider() -> None:
+    settings = Settings(
+        _env_file=None,
+        cloud_llm_provider="auto",
+        deepseek_api_key="",
+        openai_api_key="",
+    )
+    with pytest.raises(LLMProviderError, match="CK_OPENAI_API_KEY"):
+        HybridLLMRouter.from_settings(settings, cloud_provider="openai")
+    with pytest.raises(LLMProviderError, match="CK_DEEPSEEK_API_KEY"):
+        HybridLLMRouter.from_settings(settings, cloud_provider="deepseek")

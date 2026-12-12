@@ -11,7 +11,7 @@ from custom_kit.domain.jd import (
     JDParseResult,
     RoleProfileResponse,
 )
-from custom_kit.domain.llm import LLMRequest, LLMResponse
+from custom_kit.domain.llm import CloudProviderName, LLMRequest, LLMResponse
 from custom_kit.domain.models import JDCreate, JDRead, Language
 from custom_kit.domain.privacy import RedactionRuleInput
 from custom_kit.infrastructure.db.tables import JobDescriptionTable
@@ -117,6 +117,7 @@ class JobDescriptionService:
         *,
         settings: Settings,
         use_llm: bool,
+        llm_provider: CloudProviderName | None = None,
         router: HybridLLMRouter | None = None,
     ) -> list[tuple[JDParsedOutput, bool]]:
         if not records:
@@ -128,7 +129,11 @@ class JobDescriptionService:
                 for rule in self._privacy.list_rules(enabled_only=True)
             ]
             if router is None:
-                router = HybridLLMRouter.from_settings(settings, audit_hook=self._record_audit)
+                router = HybridLLMRouter.from_settings(
+                    settings,
+                    audit_hook=self._record_audit,
+                    cloud_provider=llm_provider,
+                )
 
         results = []
         for record in records:
@@ -155,11 +160,16 @@ class JobDescriptionService:
         *,
         settings: Settings,
         use_llm: bool = True,
+        llm_provider: CloudProviderName | None = None,
         router: HybridLLMRouter | None = None,
     ) -> JDParseResult:
         record = self._get_record(jd_id)
         [(parsed, used_llm)] = await self._parse_records(
-            [record], settings=settings, use_llm=use_llm, router=router
+            [record],
+            settings=settings,
+            use_llm=use_llm,
+            llm_provider=llm_provider,
+            router=router,
         )
         return JDParseResult(jd=_read(record), parsed=parsed, used_llm=used_llm)
 
@@ -172,7 +182,12 @@ class JobDescriptionService:
         pending = [
             row for row in records if not payload.only_unparsed or not _read(row).parsed_skills
         ]
-        await self._parse_records(pending, settings=settings, use_llm=payload.use_llm)
+        await self._parse_records(
+            pending,
+            settings=settings,
+            use_llm=payload.use_llm,
+            llm_provider=payload.llm_provider,
+        )
         return JDBatchParseResult(
             processed_count=len(pending),
             updated_jd_ids=[row.id for row in pending],

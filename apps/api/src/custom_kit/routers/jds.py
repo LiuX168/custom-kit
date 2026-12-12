@@ -78,7 +78,10 @@ async def parse_jd(
 ) -> JDParseResult:
     """Parse one job description and save its skills for role profiles."""
     return await service.parse_jd(
-        jd_id, settings=settings, use_llm=payload.use_llm if payload else True
+        jd_id,
+        settings=settings,
+        use_llm=payload.use_llm if payload else True,
+        llm_provider=payload.llm_provider if payload else None,
     )
 
 

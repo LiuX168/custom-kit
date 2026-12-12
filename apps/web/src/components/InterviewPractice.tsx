@@ -4,7 +4,7 @@ import { api } from '../api/client'
 import type { InterviewPracticeFeedback, InterviewQuestionRead } from '../api/types'
 import { useAction } from '../hooks'
 import { useI18n } from '../i18n'
-import { ErrorNotice, ModelOption } from './ui'
+import { ErrorNotice, ModelOption, providerField } from './ui'
 
 function Feedback({ result }: { result: InterviewPracticeFeedback }) {
   const { t: { interview } } = useI18n()
@@ -52,8 +52,12 @@ export function InterviewPractice({ item }: { item: InterviewQuestionRead }) {
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
     action.run(async () => {
+      const llmProvider = providerField(fields)
       const result = await api.practiceQuestion(item.id, {
-        answer: answer.trim(), follow_up_index: step, use_llm: fields.has('use_llm'),
+        answer: answer.trim(),
+        follow_up_index: step,
+        use_llm: fields.has('use_llm'),
+        ...(llmProvider ? { llm_provider: llmProvider } : {}),
       })
       setFeedback(result)
       setAnswer('')

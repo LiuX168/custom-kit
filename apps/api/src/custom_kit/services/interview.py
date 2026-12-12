@@ -60,7 +60,11 @@ class InterviewService:
         structured = StructuredResumePayload.model_validate(resume.structured_payload)
         cards = self._resumes.get_linked_evidence(structured)
         if payload.use_llm and router is None:
-            router = HybridLLMRouter.from_settings(settings, audit_hook=self._record_audit)
+            router = HybridLLMRouter.from_settings(
+                settings,
+                audit_hook=self._record_audit,
+                cloud_provider=payload.llm_provider,
+            )
         items = await generate_interview_questions(
             resume_payload=structured,
             approved_evidence=cards,
@@ -96,7 +100,11 @@ class InterviewService:
             limit=None,
         )
         if payload.use_llm and router is None:
-            router = HybridLLMRouter.from_settings(settings, audit_hook=self._record_audit)
+            router = HybridLLMRouter.from_settings(
+                settings,
+                audit_hook=self._record_audit,
+                cloud_provider=payload.llm_provider,
+            )
         return await evaluate_interview_answer(
             question=question,
             answer=payload.answer,

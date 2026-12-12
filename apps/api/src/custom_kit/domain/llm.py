@@ -14,6 +14,9 @@ class LLMTaskTier(StrEnum):
     CLOUD_REASONING = "cloud_reasoning"
 
 
+CloudProviderName = Literal["deepseek", "openai", "openai_compatible", "mock"]
+
+
 class ChatMessage(BaseModel):
     """Standard chat message payload."""
 

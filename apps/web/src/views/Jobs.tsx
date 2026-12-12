@@ -1,9 +1,10 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { Banknote, BarChart3, BriefcaseBusiness, Layers, MapPin, Plus, ScanText } from 'lucide-react'
 import { allPages, api } from '../api/client'
-import type { JDParseResult, JDRead, RoleProfileResponse } from '../api/types'
+import type { CloudProviderName, JDParseResult, JDRead, RoleProfileResponse } from '../api/types'
 import {
-  Close, dateTime, DeleteButton, Empty, ErrorNotice, Heading, LoadState, PanelTitle, splitList, Tags, textField,
+  Close, CloudProviderSelect, dateTime, DeleteButton, Empty, ErrorNotice, Heading, LoadState,
+  PanelTitle, splitList, Tags, textField,
 } from '../components/ui'
 import { useAction, useLoad } from '../hooks'
 import { readLocale, useI18n } from '../i18n'
@@ -133,9 +134,10 @@ function Matrix({ profile }: { profile: RoleProfileResponse }) {
   )
 }
 
-function JobCard({ job, useLLM, disabled, onChange, onDelete }: {
+function JobCard({ job, useLLM, llmProvider, disabled, onChange, onDelete }: {
   job: JDRead
   useLLM: boolean
+  llmProvider?: CloudProviderName
   disabled: boolean
   onChange: (job: JDRead) => void
   onDelete: () => void
@@ -146,7 +148,10 @@ function JobCard({ job, useLLM, disabled, onChange, onDelete }: {
   const action = useAction()
   function parse() {
     action.run(async () => {
-      const response = await api.parseJD(job.id, { use_llm: useLLM })
+      const response = await api.parseJD(job.id, {
+        use_llm: useLLM,
+        ...(useLLM && llmProvider ? { llm_provider: llmProvider } : {}),
+      })
       setResult(response)
       onChange(response.jd)
     })
@@ -200,6 +205,7 @@ export function Jobs({ showForm }: { showForm: boolean }) {
   const [category, setCategory] = useState('')
   const [location, setLocation] = useState('')
   const [useLLM, setUseLLM] = useState(false)
+  const [llmProvider, setLlmProvider] = useState<CloudProviderName | ''>('')
   const [processed, setProcessed] = useState<number>()
   const batch = useAction()
   const jobs = useLoad(() => allPages(api.listJDs))
@@ -215,7 +221,7 @@ export function Jobs({ showForm }: { showForm: boolean }) {
       setProcessed(undefined)
       const result = await api.batchParseJDs({
         role_category: category || undefined, location: location || undefined,
-        use_llm: useLLM, lang: locale,
+        use_llm: useLLM, ...(useLLM && llmProvider ? { llm_provider: llmProvider } : {}), lang: locale,
       })
       setProcessed(result.processed_count)
       jobs.reload()
@@ -277,6 +283,7 @@ export function Jobs({ showForm }: { showForm: boolean }) {
             <input type="checkbox" checked={useLLM} onChange={e => setUseLLM(e.target.checked)} />
             {copy.llm}
           </label>
+          {useLLM && <CloudProviderSelect value={llmProvider} onChange={setLlmProvider} />}
           <button className="btn primary" disabled={!visible?.length || jobs.busy} onClick={analyze}>
             <ScanText size={16} />{batch.busy ? copy.analyzing : copy.batch}
           </button>
@@ -300,7 +307,8 @@ export function Jobs({ showForm }: { showForm: boolean }) {
             <Empty icon={BriefcaseBusiness} title={category || location ? copy.noMatches : copy.empty}>
               {category || location ? copy.changeFilters : copy.emptyHint}
             </Empty>}
-          {visible?.map(job => <JobCard key={job.id} job={job} useLLM={useLLM} disabled={batch.busy}
+          {visible?.map(job => <JobCard key={job.id} job={job} useLLM={useLLM}
+            llmProvider={llmProvider || undefined} disabled={batch.busy}
             onChange={next => {
               setProcessed(undefined)
               jobs.update(list => list.map(item => item.id === next.id ? next : item))

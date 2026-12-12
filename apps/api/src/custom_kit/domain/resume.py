@@ -5,6 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from custom_kit.domain.llm import CloudProviderName
 from custom_kit.domain.models import Language, ResumeBullet
 
 ResumeExportFormat = Literal["html", "pdf", "markdown"]
@@ -64,6 +65,7 @@ class ResumeGenerateRequest(BaseModel):
     candidate_name: str = Field(default="Candidate", max_length=120)
     contact_line: str = Field(default="", max_length=300)
     use_llm: bool = True
+    llm_provider: CloudProviderName | None = None
     lang: Language = "en"
 
 

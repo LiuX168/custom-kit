@@ -11,6 +11,16 @@ interface RecordFields {
   updated_at: string
 }
 
+export type CloudProviderName = 'deepseek' | 'openai' | 'openai_compatible' | 'mock'
+
+export interface CloudProviderProfile {
+  id: CloudProviderName
+  label: string
+  model: string
+  configured: boolean
+  is_default: boolean
+}
+
 export interface LLMTier {
   provider: string
   model: string
@@ -27,6 +37,7 @@ export interface SystemStatus {
     allow_cloud_for_sensitive: boolean
     local_tier: LLMTier
     cloud_tier: LLMTier
+    cloud_providers?: CloudProviderProfile[]
   }
 }
 
@@ -67,6 +78,7 @@ export interface JDRead extends RecordFields, JDMetadata, Required<Omit<JDCreate
 
 export interface JDParseRequest {
   use_llm?: boolean
+  llm_provider?: CloudProviderName
 }
 
 export interface JDParsedOutput {
@@ -114,6 +126,7 @@ export interface JDBatchParseRequest extends Localized {
   location?: string | null
   only_unparsed?: boolean
   use_llm?: boolean
+  llm_provider?: CloudProviderName
 }
 
 export interface JDBatchParseResult {
@@ -234,6 +247,7 @@ export interface ResumeGenerateRequest extends Localized {
   candidate_name?: string
   contact_line?: string
   use_llm?: boolean
+  llm_provider?: CloudProviderName
 }
 
 export interface ResumeBullet {
@@ -281,6 +295,7 @@ export interface InterviewGenerateRequest extends Localized {
   resume_version_id: string
   count?: number
   use_llm?: boolean
+  llm_provider?: CloudProviderName
 }
 
 export interface InterviewQuestionRead extends RecordFields {
@@ -301,6 +316,7 @@ export interface InterviewPracticeRequest extends Localized {
   answer: string
   follow_up_index?: number
   use_llm?: boolean
+  llm_provider?: CloudProviderName
 }
 
 export interface InterviewPracticeFeedback {

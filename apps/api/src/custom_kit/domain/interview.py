@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from custom_kit.domain.evidence import EvidenceRead
+from custom_kit.domain.llm import CloudProviderName
 from custom_kit.domain.models import Language
 
 InterviewCategory = Literal[
@@ -17,6 +18,7 @@ class InterviewGenerateRequest(BaseModel):
     resume_version_id: str = Field(min_length=1)
     count: int = Field(default=5, ge=1, le=15)
     use_llm: bool = True
+    llm_provider: CloudProviderName | None = None
     lang: Language = "en"
 
 
@@ -57,6 +59,7 @@ class InterviewPracticeRequest(BaseModel):
     answer: str = Field(min_length=1, max_length=5000)
     follow_up_index: int = Field(default=0, ge=0, le=10)
     use_llm: bool = False
+    llm_provider: CloudProviderName | None = None
     lang: Language = "en"
 
 

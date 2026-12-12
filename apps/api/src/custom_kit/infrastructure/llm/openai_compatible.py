@@ -9,6 +9,13 @@ from custom_kit.core.exceptions import LLMProviderError
 from custom_kit.domain.llm import LLMRequest, LLMResponse, LLMUsage
 
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "host.docker.internal"}
+_REASONING_MODEL_PREFIXES = ("o1", "o3", "o4", "gpt-5")
+
+
+def _uses_reasoning_params(model: str) -> bool:
+    """OpenAI reasoning models omit temperature and expect max_completion_tokens."""
+    name = model.strip().rsplit("/", 1)[-1].lower()
+    return name.startswith(_REASONING_MODEL_PREFIXES)
 
 
 def is_local_url(base_url: str) -> bool:
@@ -28,14 +35,18 @@ class OpenAICompatibleProvider:
         api_key: str,
         model: str,
         timeout_seconds: float = 60.0,
+        provider_label: str | None = None,
     ) -> None:
         self._base_url = base_url.rstrip("/")
         self._api_key = api_key
         self._model = model
         self._timeout = timeout_seconds
+        self._provider_label = provider_label
 
     @property
     def provider_name(self) -> str:
+        if self._provider_label:
+            return self._provider_label
         return "ollama_local" if self.is_local else "openai_compatible"
 
     @property
@@ -60,10 +71,14 @@ class OpenAICompatibleProvider:
         body: dict[str, Any] = {
             "model": self._model,
             "messages": [{"role": m.role, "content": m.content} for m in request.messages],
-            "temperature": request.temperature,
         }
-        if request.max_tokens is not None:
-            body["max_tokens"] = request.max_tokens
+        if _uses_reasoning_params(self._model):
+            if request.max_tokens is not None:
+                body["max_completion_tokens"] = request.max_tokens
+        else:
+            body["temperature"] = request.temperature
+            if request.max_tokens is not None:
+                body["max_tokens"] = request.max_tokens
 
         try:
             async with httpx.AsyncClient(timeout=self._timeout) as client:

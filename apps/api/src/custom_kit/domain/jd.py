@@ -2,6 +2,7 @@
 
 from pydantic import BaseModel, Field
 
+from custom_kit.domain.llm import CloudProviderName
 from custom_kit.domain.models import JDRead, Language
 
 
@@ -17,6 +18,7 @@ class JDParsedOutput(BaseModel):
 
 class JDParseRequest(BaseModel):
     use_llm: bool = True
+    llm_provider: CloudProviderName | None = None
 
 
 class JDParseResult(BaseModel):
@@ -58,6 +60,7 @@ class JDBatchParseRequest(BaseModel):
     location: str | None = None
     only_unparsed: bool = False
     use_llm: bool = False
+    llm_provider: CloudProviderName | None = None
     lang: Language = "en"
 
 
