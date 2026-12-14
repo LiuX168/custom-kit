@@ -168,23 +168,36 @@ def render_html_to_pdf(html_content: str, *, browser_path: Path | None = None) -
             source = root / "resume.html"
             output = root / "resume.pdf"
             source.write_text(html_content, encoding="utf-8")
-            subprocess.run(
-                [
-                    str(browser),
-                    "--headless=new",
-                    "--disable-gpu",
-                    "--no-pdf-header-footer",
-                    "--disable-background-networking",
-                    "--no-first-run",
-                    f"--user-data-dir={root / 'profile'}",
-                    f"--print-to-pdf={output}",
-                    source.as_uri(),
-                ],
-                shell=False,
-                timeout=30,
-                check=True,
-                capture_output=True,
-            )
+            for attempt in range(2):
+                profile = root / f"profile-{attempt}"
+                try:
+                    subprocess.run(
+                        [
+                            str(browser),
+                            "--headless=new",
+                            "--disable-gpu",
+                            "--disable-dev-shm-usage",
+                            "--disable-extensions",
+                            "--disable-sync",
+                            "--disable-component-update",
+                            "--disable-crash-reporter",
+                            "--no-default-browser-check",
+                            "--no-pdf-header-footer",
+                            "--disable-background-networking",
+                            "--no-first-run",
+                            f"--user-data-dir={profile}",
+                            f"--print-to-pdf={output}",
+                            source.as_uri(),
+                        ],
+                        shell=False,
+                        timeout=30,
+                        check=True,
+                        capture_output=True,
+                    )
+                    break
+                except subprocess.TimeoutExpired:
+                    if attempt == 1:
+                        raise
             data = output.read_bytes()
     except (OSError, subprocess.SubprocessError) as exc:
         raise PDFRenderError("The local browser could not print the resume.") from exc

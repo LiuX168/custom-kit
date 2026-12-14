@@ -752,6 +752,20 @@ def test_browser_override_and_failed_print(tmp_path: Path, monkeypatch: pytest.M
     with pytest.raises(PDFRenderError):
         pdf_renderer.render_html_to_pdf("test")
 
+    attempts = 0
+
+    def timeout_then_succeed(command: list[str], **kwargs: object) -> None:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise subprocess.TimeoutExpired(command, 30)
+        out = next(arg for arg in command if arg.startswith("--print-to-pdf="))
+        Path(out.split("=", 1)[1]).write_bytes(b"%PDF-1.4\n")
+
+    monkeypatch.setattr(subprocess, "run", timeout_then_succeed)
+    assert pdf_renderer.render_html_to_pdf("test").startswith(b"%PDF-")
+    assert attempts == 2
+
 
 def test_cli_uses_isolated_local_database(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, test_settings: Settings
