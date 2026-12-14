@@ -1,14 +1,51 @@
-中文 | [English](README.en.md)
-
 # custom-kit
 
-**[使用手册](docs/user-guide.md)** · Web 工作台和 Chrome 扩展默认使用简体中文，点击「中文 / EN」即可切换语言。
+[English](README.en.md) · [使用指南](docs/user-guide.md) · [架构](docs/architecture.md)
 
-本地优先的工程师求职工作台。录入职位描述（JD），从 Git 贡献或文本整理项目证据，审核后即可对照岗位要求找出技能缺口、生成可溯源的简历并练习面试追问。
+**本地优先、隐私优先的 AI 求职工作台，面向希望用真实工程成果说明能力的开发者。**
+
+从一组职位描述（JD）找出高频要求，回到本地仓库查证个人贡献，再把同一组证据用于简历和模拟面试。
+数据默认存入本机 SQLite，无需模型密钥即可试用。
+
+## 核心能力
+
+### JD 收件箱与 Chrome JD Clipper
+
+- 剪藏单条职位或从 Boss直聘当前页批量拉取，提取城市和薪资。批量模式自动去重，默认过滤疑似外包和人力派遣岗位。
+- 按岗位和城市查看技能频率与七维工程能力矩阵，确定哪些要求最值得准备。
+
+### 多仓库代码发现 Agent
+
+- 在 [Discovery](http://localhost:5173/#discovery) 中与 Python Agent 对话，跨 1–10 个本地仓库查找实现、测试和提交记录。
+- 只读工具沙箱限制文件访问范围，SSE 实时显示工具调用。白名单测试命令默认逐条请求人工批准。
+- 每个会话可选 `cloud_direct`、`cloud_redacted` 或 `local_only`。确认发现后，一键将草稿转入证据库待审。
+
+### 证据库与三层隐私防线
+
+1. 按作者扫描 Git 历史或导入文本，用本地规则和自定义别名脱敏。
+2. 人工核对事实与指标，选择 `approved_sanitized` 或仅本地保留的 `local_only`。
+3. 简历模型只接收已批准证据中的白名单字段，原始元数据和来源路径留在本机。
+
+### Resume V3 简历工作室
+
+- 复用本地候选人档案，针对 JD 改写项目经历。系统校验证据 ID 和数字出处，拦截缺乏依据的量化表述。
+- 风格示例库提供内置指南，也可从文本或受限的 GitHub 链接提取写法。导入时会检查来源并脱敏。
+- 按已满足、表述不足、术语错位、真实缺口四种状态检查匹配度，可启用第二轮招聘官审稿（Recruiter Reviewer）。
+- 在线编辑并在沙箱内按 1:1 A4 布局预览。三款 ATS 友好单栏主题 `classic`、`latex`、`modern` 均支持 `standard` 和 `compact` 密度。
+- 导出 HTML、Markdown 或文本可选取的 PDF。
+
+### 面试工作室
+
+围绕简历要点练习 3–5 层追问，按 STAR 结构评估模拟回答。将复盘中补充的事实转回证据库，供下次改写使用。
+
+### 本地与云端模型路由
+
+默认使用免密钥的 `mock`，本地任务可接入 Ollama。云端可同时配置 DeepSeek 和 OpenAI。
+支持 OpenAI 2026 Responses API（`/v1/responses`），Web 端可按请求切换服务商、模型和支持的推理强度。
 
 ## 快速开始
 
-在仓库根目录选择 Docker 或本地开发方式启动。默认使用 SQLite 和模拟模型，无需密钥。可参考 [.env.example](.env.example) 在根目录配置可选的 `.env`。
+克隆 [custom-kit](https://github.com/LiuX168/custom-kit) 后，从仓库根目录选择一种启动方式。
 
 ### Docker Compose
 
@@ -16,103 +53,71 @@
 docker compose up --build
 ```
 
-使用支持可选 `env_file` 的 Docker Compose（2.24+）。API 启动前自动迁移，数据库保存在 `./data/custom_kit.db`。Nginx 将 `/api/` 转发给 API。扫描宿主机仓库时需将其只读挂载到 `api` 并填写容器内路径。镜像未包含浏览器，可导出 HTML，或使用本地 API 导出 PDF。
+Compose 自动迁移数据库。默认未挂载宿主机代码仓库，扫描本地项目建议直接运行 API。
 
 ### 本地开发
 
-需要 Python 3.12+、uv、Git、Node.js 22.13+ 和 npm。打开两个终端，均从仓库根目录开始。以下命令适用于 Windows PowerShell 5.1+，逐行执行即可。macOS / Linux 将 `npm.cmd` 换成 `npm`。
+准备 Git、Python 3.12+、uv、Node.js 22.13+ 和 npm。以下命令适用于 Windows PowerShell 5.1+。
+macOS/Linux 将 `Set-Location` 换成 `cd`，`npm.cmd` 换成 `npm`。
 
-终端一启动 API。
+在第一个终端启动 API。
 
 ```powershell
-cd apps/api
+Set-Location apps/api
 uv sync --all-extras
 uv run alembic upgrade head
 uv run uvicorn custom_kit.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-终端二启动 Web。
+在第二个终端从仓库根目录启动 Web。
 
 ```powershell
-cd apps/web
+Set-Location apps/web
 npm.cmd ci
-npm.cmd run dev -- --host 127.0.0.1
+npm.cmd run dev
 ```
 
-两种方式均可访问 [工作台](http://127.0.0.1:5173) · [Swagger UI](http://127.0.0.1:8000/docs) · [健康检查](http://127.0.0.1:8000/api/v1/health) · [系统状态](http://127.0.0.1:8000/api/v1/system/status)
+打开 [工作台](http://localhost:5173) 或 [API 文档](http://127.0.0.1:8000/docs)。
+命令行扫描、审批和导出示例见[使用指南](docs/user-guide.md#4-cli-速查)。
 
-### Chrome JD Clipper
-
-另开终端，从仓库根目录构建。macOS / Linux 同样使用 `npm`。
+### Chrome 扩展（可选）
 
 ```powershell
-cd apps/extension
+Set-Location apps/extension
 npm.cmd ci
 npm.cmd run build
 ```
 
-打开 `chrome://extensions/`，启用开发者模式，点击「加载已解压的扩展程序」并选择 `apps/extension/dist`。在职位页打开扩展，核对正文和来源网址后保存到本地 API。
+在 `chrome://extensions/` 开启开发者模式，加载已解压的 `apps/extension/dist`。
 
-### CLI
+## 配置与隐私边界
 
-完成本地迁移后，在 `apps/api` 下运行。将仓库路径和作者替换为自己的信息。
+如需真实模型，将根目录的 [.env.example](.env.example) 复制为 `.env`，填写所需配置后重启服务。请勿提交密钥。
+默认严格模式限制敏感任务外发，简历证据另需人工批准。
+
+**Discovery 单独选择外发范围。** 新会话默认 `cloud_direct`，使用云模型时可发送原始工具输出。
+闭源项目优先选择 `local_only`。仅在允许脱敏外发时使用 `cloud_redacted`，规则可能漏掉业务信息。
+详见[模型与隐私配置](docs/user-guide.md)。
+
+## 离线评测与质量检查
+
+从仓库根目录运行离线评测，使用合成数据和模拟模型检查脱敏、事实溯源、岗位覆盖与面试追问。
 
 ```sh
-uv run custom-kit doctor
-uv run custom-kit privacy-preview "alice@example.com"
-uv run custom-kit scan-git "/path/to/repo" --author "Alice"
-```
-
-核对扫描结果中的标题、摘要、技术栈和指标，确认可用后将 `EVIDENCE_ID` 换成返回的 `id`。
-
-```sh
-uv run custom-kit approve-evidence EVIDENCE_ID
-uv run custom-kit tailor-resume --name "Backend" --no-llm --out-html resume.html
-```
-
-可追加 `--jd-id JD_ID` 指定目标岗位，或 `--out-pdf resume.pdf` 导出 PDF。需在 API 或 CLI 所在机器安装 Chrome、Chromium 或 Edge，必要时在进程环境中设置 `CK_PDF_BROWSER_PATH`。
-
-## 隐私边界
-
-原始输入和脱敏预览文本会发送到配置的 API，请只连接可信的本地服务。默认严格模式阻止敏感任务调用非本地模型。启用外部推理后，模型可能收到脱敏 JD 和已审核的证据字段。仅 `approved_sanitized` 卡片可用于简历和面试生成，证据字段白名单排除原始元数据和来源路径。
-
-## 评测与质量检查
-
-从仓库根目录运行离线评测，无需模型密钥。
-
-```powershell
-Push-Location apps/api
-uv sync --all-extras
+cd apps/api
 uv run python ../../evals/run_evals.py
-Pop-Location
 ```
 
-Windows PowerShell 完整检查见[使用手册第 6 节](docs/user-guide.md#6-离线-ai-评测与质量自检)。macOS / Linux / Git Bash 如已安装 Make，可在根目录执行 `make setup`、`make eval` 单独评测，或运行完整检查。
+已安装三端依赖和 Make 时，在根目录执行 `make check-all`，覆盖 API 检查、评测、Web 和扩展测试及构建。
+评测门槛与报告格式见[评测说明](evals/README.md)。
 
-```sh
-make setup web-setup ext-setup
-make check-all
-```
+## 仓库结构与文档
 
-## 仓库结构
-
-```text
-custom-kit/
-├── apps/
-│   ├── api/         FastAPI · SQLite · Alembic · CLI
-│   ├── web/         React 19 · TypeScript · Vite · Tailwind CSS
-│   └── extension/   Chrome Manifest V3 JD Clipper
-├── evals/           合成样本与离线评测
-├── templates/       ATS 单栏简历模板
-├── docs/            架构与决策记录
-└── docker-compose.yml
-```
-
-[使用手册](docs/user-guide.md) · [Web](apps/web/README.md) · [JD Clipper](apps/extension/README.md) · [AI Evals](evals/README.md) · [模板](templates/README.md) · [架构](docs/architecture.md) · [ADR-0001](docs/adr/0001-local-first-modular-monolith.md) · [ADR-0002](docs/adr/0002-three-layer-privacy-firewall.md)
-
-## 研发路线图
-
-- [x] **Milestone 0** — FastAPI、SQLite 迁移、分级模型路由与 CI
-- [x] **Milestone 1** — Git 归因、脱敏审批、人岗诊断、可溯源简历、HTML/PDF 导出与面试题
-- [x] **Milestone 2** — Web 工作台、Chrome 剪藏、多 JD 技能矩阵与简历版本管理
-- [x] **Milestone 3** — 离线评测、多轮模拟面试、复盘回流、双语文档与全栈 Compose
+| 目录 | 内容 |
+| --- | --- |
+| [apps/api](apps/api/pyproject.toml) | FastAPI、CLI、业务流水线和数据库迁移 |
+| [apps/web](apps/web/README.md) | React 工作台与开发说明 |
+| [apps/extension](apps/extension/README.md) | JD Clipper 安装与权限 |
+| [templates](templates/README.md) | A4 模板与导出 |
+| [evals](evals/README.md) | 离线评测与合成样本 |
+| [docs](docs/user-guide.md) | 使用指南、[系统架构](docs/architecture.md)、[架构决策](docs/adr/0001-local-first-modular-monolith.md) |

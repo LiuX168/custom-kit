@@ -1,12 +1,51 @@
-[中文](README.md) | English
-
 # custom-kit
 
-A local-first job search workbench for engineers. Collect job descriptions (JDs), review evidence from Git or text, then use it to identify skill gaps, tailor a resume and practice follow-up questions.
+[简体中文](README.md) · [User guide](docs/user-guide.md) · [Architecture](docs/architecture.md)
+
+**A local-first, privacy-first AI career workbench for engineers who want to show what they shipped.**
+
+Compare job descriptions (JDs), trace your contributions across local repositories, and use the same evidence to tailor a resume and practice interviews.
+Data lives in local SQLite by default. You can try the workflow without a model key.
+
+## Core capabilities
+
+### JD Inbox and Chrome JD Clipper
+
+- Clip one job or pull a batch from the current Boss直聘 page. The clipper extracts city and salary, skips duplicates in batches, and filters likely outsourcing and staffing roles by default in batch mode.
+- Filter by role and city to see skill frequencies and a seven-dimension engineering capability matrix. Use recurring requirements to prioritize your preparation.
+
+### Multi-repo Code Discovery Agent
+
+- Chat with a Python agent in [Discovery](http://localhost:5173/#discovery) to find implementations, tests, and commits across 1–10 local repositories.
+- A read-only tool sandbox limits file access. Follow live tool traces over SSE and approve each allowlisted test command by default.
+- Choose `cloud_direct`, `cloud_redacted`, or `local_only` per session. Send a draft to the Evidence Vault for review in one click.
+
+### Evidence Vault and three-layer privacy firewall
+
+1. Scan Git history by author or import text. Apply local redaction rules and custom aliases.
+2. Check the facts and metrics, then choose `approved_sanitized` or keep the card `local_only`.
+3. Resume requests include only allowlisted fields from approved cards. Raw metadata and source paths stay local.
+
+### Resume V3 Studio
+
+- Reuse a local Candidate Profile and tailor project descriptions to a JD. Checks trace evidence IDs and numbers back to approved facts to catch unsupported claims.
+- The Style Exemplar Bank includes built-in guides and extracts writing patterns from text or restricted GitHub URLs with source validation and redaction.
+- Review four alignment states (met, undersold, mislabeled, gap). Enable the optional Recruiter Reviewer for a second pass on the draft.
+- Edit inline and inspect a sandboxed 1:1 A4 preview. All three single-column ATS themes (`classic`, `latex`, `modern`) support `standard` and `compact` density.
+- Export HTML, Markdown, or an ATS-friendly PDF with selectable text.
+
+### Interview Studio
+
+Practice 3–5 layers of follow-up questions grounded in your resume. Evaluate mock answers against STAR and turn new facts from a retrospective into evidence for the next revision.
+
+### Local and cloud model routing
+
+Start with keyless `mock` providers or connect Ollama for local tasks. Configure DeepSeek and OpenAI side by side.
+The OpenAI profile supports the 2026 Responses API (`/v1/responses`). Switch provider, model, and supported reasoning effort per request in the Web UI.
 
 ## Quick start
 
-Start from the repository root with either Docker or local development. SQLite and mock models work without API keys. See [.env.example](.env.example) for optional settings in a root `.env` file.
+Clone [custom-kit](https://github.com/LiuX168/custom-kit) and choose one setup from the repository root.
 
 ### Docker Compose
 
@@ -14,95 +53,71 @@ Start from the repository root with either Docker or local development. SQLite a
 docker compose up --build
 ```
 
-Use Docker Compose 2.24+ for optional `env_file` support. Migrations run before API startup. SQLite persists in `./data/custom_kit.db`. Nginx proxies `/api/` to the API. To scan a host repository, mount it read-only into `api` and enter its container path. The image omits a browser. Export HTML or run the API locally for PDF output.
+Compose runs database migrations automatically. It does not mount host repositories by default. Run the API locally for direct access to your projects.
 
 ### Local development
 
-Install Python 3.12+, uv, Git, Node.js 22.13+ and npm. Start each block at the repository root. Run the API and Web in separate terminals.
+Install Git, Python 3.12+, uv, Node.js 22.13+, and npm. The commands below work in Windows PowerShell 5.1+.
+On macOS/Linux, replace `Set-Location` with `cd` and `npm.cmd` with `npm`.
 
-```sh
-cd apps/api
+Start the API in one terminal.
+
+```powershell
+Set-Location apps/api
 uv sync --all-extras
 uv run alembic upgrade head
 uv run uvicorn custom_kit.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-```sh
-cd apps/web
-npm ci
-npm run dev -- --host 127.0.0.1
+Start the Web UI in a second terminal from the repository root.
+
+```powershell
+Set-Location apps/web
+npm.cmd ci
+npm.cmd run dev
 ```
 
-Both setups expose [Workbench](http://127.0.0.1:5173) · [Swagger UI](http://127.0.0.1:8000/docs) · [Health](http://127.0.0.1:8000/api/v1/health) · [System status](http://127.0.0.1:8000/api/v1/system/status)
+Open the [workbench](http://localhost:5173) or [API docs](http://127.0.0.1:8000/docs).
+See the [user guide](docs/user-guide.md#4-cli-速查) for CLI examples covering scans, approvals, and exports.
 
-### Chrome JD Clipper
+### Chrome extension (optional)
 
-```sh
-cd apps/extension
-npm ci
-npm run build
+```powershell
+Set-Location apps/extension
+npm.cmd ci
+npm.cmd run build
 ```
 
-Open `chrome://extensions/`, enable Developer mode, select **Load unpacked** and choose `apps/extension/dist`. On a job page, open the extension and review the text and source URL before saving to the local API.
+Enable developer mode at `chrome://extensions/` and load `apps/extension/dist` as an unpacked extension.
 
-### CLI
+## Configuration and privacy boundaries
 
-After local migration, run these commands from `apps/api`. Substitute your repository path and author.
+To use real models, copy [.env.example](.env.example) to `.env` at the repository root, set the relevant values, and restart the service. Keep keys out of Git.
+Strict mode limits sensitive requests by default. Resume evidence also requires human approval.
 
-```sh
-uv run custom-kit doctor
-uv run custom-kit privacy-preview "alice@example.com"
-uv run custom-kit scan-git "/path/to/repo" --author "Alice"
-```
+**Discovery has its own sharing controls.** New sessions default to `cloud_direct`, which can send raw tool output to a cloud model.
+Prefer `local_only` for closed-source projects. Use `cloud_redacted` only when sharing redacted content is permitted. Rules can miss business details.
+See the [configuration guide](docs/user-guide.md) for details.
 
-Review the title, summary, stack and metrics. If safe to approve, replace `EVIDENCE_ID` with the returned `id`.
+## Offline evals and quality checks
 
-```sh
-uv run custom-kit approve-evidence EVIDENCE_ID
-uv run custom-kit tailor-resume --name "Backend" --no-llm --out-html resume.html
-```
-
-Add `--jd-id JD_ID` to target a job or `--out-pdf resume.pdf` to print a PDF. PDF export requires Chrome, Chromium or Edge on the API or CLI machine. Set `CK_PDF_BROWSER_PATH` in the process environment if needed.
-
-## Privacy boundaries
-
-Raw inputs and redaction previews reach the configured API. Use a trusted local service. Default strict routing blocks non-local providers for sensitive tasks. External reasoning models, when enabled, may receive redacted JDs and reviewed facts. Resume and interview generation use only `approved_sanitized` cards. The evidence allowlist excludes raw metadata and source paths.
-
-## Evals and quality checks
-
-Run the offline suite after installing API dependencies:
+From the repository root, run the synthetic mock suite for redaction, evidence traceability, JD coverage, and interview follow-ups.
 
 ```sh
 cd apps/api
 uv run python ../../evals/run_evals.py
 ```
 
-From the repository root, use Make to install dependencies and run backend checks, evals, and type checks, tests and builds for the Web and extension.
+With Make and dependencies for all three apps installed, run `make check-all` at the root for API checks, evals, and Web and extension tests and builds.
+See the [eval guide](evals/README.md) for thresholds and reports.
 
-```sh
-make setup web-setup ext-setup
-make check-all
-```
+## Repository layout and documentation
 
-## Repository layout
-
-```text
-custom-kit/
-├── apps/
-│   ├── api/         FastAPI · SQLite · Alembic · CLI
-│   ├── web/         React 19 · TypeScript · Vite · Tailwind CSS
-│   └── extension/   Chrome Manifest V3 JD Clipper
-├── evals/           Synthetic fixtures and offline evals
-├── templates/       Single-column ATS resume template
-├── docs/            Architecture and decision records
-└── docker-compose.yml
-```
-
-[Web](apps/web/README.md) · [JD Clipper](apps/extension/README.md) · [AI Evals](evals/README.md) · [Templates](templates/README.md) · [Architecture](docs/architecture.md) · [ADR-0001](docs/adr/0001-local-first-modular-monolith.md) · [ADR-0002](docs/adr/0002-three-layer-privacy-firewall.md)
-
-## Roadmap
-
-- [x] **Milestone 0** — FastAPI, SQLite migrations, tiered model routing and CI
-- [x] **Milestone 1** — Git attribution, redaction and approval, role fit, traceable resumes, HTML/PDF export and interview questions
-- [x] **Milestone 2** — Web workbench, Chrome clipper, multi-JD skill matrix and resume versions
-- [x] **Milestone 3** — Offline evals, multi-turn practice, retrospective evidence, bilingual docs and full-stack Compose
+| Directory | Contents |
+| --- | --- |
+| [apps/api](apps/api/pyproject.toml) | FastAPI, CLI, pipelines, and migrations |
+| [apps/web](apps/web/README.md) | React workbench and development setup |
+| [apps/extension](apps/extension/README.md) | JD Clipper installation and permissions |
+| [templates](templates/README.md) | A4 layout and export |
+| [evals](evals/README.md) | Offline benchmarks and synthetic fixtures |
+| [docs](docs/user-guide.md) | User guide, [architecture](docs/architecture.md), and [decision records](docs/adr/0001-local-first-modular-monolith.md) |

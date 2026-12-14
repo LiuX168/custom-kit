@@ -1,38 +1,53 @@
-# 系统架构
+# custom-kit 系统架构
 
-custom-kit 采用[本地优先的模块化单体架构](adr/0001-local-first-modular-monolith.md)。[Web 工作台](../apps/web/README.md)通过同源 `/api/v1` 访问 FastAPI，开发时由 Vite 代理，Compose 中由 Nginx 转发到 `http://api:8000`。[Chrome 扩展](../apps/extension/README.md)在用户确认后直接向本地 API 提交 JD。[CLI](../apps/api/src/custom_kit/cli.py)直接调用后端服务，无需启动 HTTP 服务器。
+React 工作台、Chrome 扩展通过 HTTP 访问 FastAPI。CLI 在同一 Python 进程内调用应用服务。
+后端采用[本地优先的模块化单体](adr/0001-local-first-modular-monolith.md)，默认使用 SQLite，无需独立数据库服务。
 
-## 后端与数据
+## 后端分层
 
-[后端](../apps/api/src/custom_kit/)的 `routers/` 处理 HTTP 请求，`services/` 编排用例并执行审批检查，`domain/` 定义数据契约，`pipelines/` 处理输入与生成结果。`repositories/` 封装查询，`infrastructure/` 提供 SQLAlchemy 和模型适配器，`core/` 管理配置与异常。
+[API 源码](../apps/api/src/custom_kit/)按职责划分。
 
-Alembic 管理 SQLite 迁移。[数据表](../apps/api/src/custom_kit/infrastructure/db/tables.py)包括 `job_descriptions`、`evidence_items`、`privacy_rules`、`resume_versions`、`interview_questions` 和 `llm_audit_logs`。默认从 `apps/api` 启动时数据库位于 `apps/api/data/custom_kit.db`，Compose 则使用仓库根目录下的 `data/custom_kit.db`。
-
-## API 与处理流程
-
-[路由注册](../apps/api/src/custom_kit/routers/__init__.py)统一使用 `/api/v1` 前缀。下表列出代表性路径，完整契约见运行中 API 的 [/docs](http://127.0.0.1:8000/docs)。
-
-| 路径（相对前缀） | 处理流程 |
+| 层 | 职责 |
 | --- | --- |
-| `/health`、`/system/status`、`/system/audit-logs` | 健康检查、数据库与模型配置状态、模型调用审计 |
-| `/jds`、`/jds/{jd_id}/parse`、`/jds/profile` | `jd_analyzer.py` 提取岗位要求和技能，服务层聚合多份 JD 的技能权重 |
-| `/privacy/rules`、`/privacy/preview` | `privacy.py` 结合内置规则与自定义词典预览脱敏结果 |
-| `/evidence`、`/evidence/scan/git`、`/evidence/{evidence_id}/metric-prompts`、`/evidence/{evidence_id}/approval` | 导入文本或由 `git_scanner.py` 汇总 Git 贡献，补充指标后审核证据 |
-| `/resumes/diagnose`、`/resumes/generate`、`/resumes/{resume_id}/export` | `resume_engine.py` 计算技能覆盖率、生成并校验简历，`pdf_renderer.py` 导出 HTML 或 PDF |
-| `/interviews/generate`、`/interviews/{question_id}/practice`、`/interviews/{question_id}/retrospective` | `interview_engine.py` 生成问题、3 至 5 层追问及练习反馈。服务层将脱敏复盘写入 `answer_outline`，可同时创建待审核证据 |
+| `routers` | HTTP 路由、请求与响应、Discovery 的 SSE 事件流 |
+| `services` | 编排用例，检查审批状态，协调流水线与持久化 |
+| `pipelines` | JD 分析、Git 扫描、脱敏、Agent 工具、简历渲染与面试生成 |
+| `domain` | 领域模型、枚举与 Pydantic 数据契约 |
+| `repositories` | 封装各领域的数据库查询与写入 |
+| `infrastructure` | SQLAlchemy、数据库会话、模型适配器与路由 |
+| `core` | 配置与应用异常 |
 
-## 隐私与溯源
+## 数据与接口
 
-[ADR-0002](adr/0002-three-layer-privacy-firewall.md) 的三层防线贯穿证据处理流程。
+SQLAlchemy [表定义](../apps/api/src/custom_kit/infrastructure/db/tables.py)由 Alembic 管理迁移，包含以下九张业务表。
 
-1. **本地提取**。Git CLI 在 API 或 CLI 所在机器上读取提交统计、目录与技术栈，可按作者筛选。浏览器提交的原始文本会到达 API，因此应使用可信的本地服务。
-2. **脱敏与复核**。对密钥、个人信息及自定义别名进行替换。用户核对摘要、标题、技术栈和指标后批准。修改上述已批准内容会触发重新审核。
-3. **字段白名单与模型路由**。[EvidenceRead.approved_facts()](../apps/api/src/custom_kit/domain/evidence.py) 拒绝非 `approved_sanitized` 卡片，仅返回 `id`、`title`、`sanitized_summary`、`tech_stack`、`metrics`，排除 `source_ref` 和 `raw_local_metadata`。两级模型默认均为 mock。默认严格策略阻止 `LOCAL_SENSITIVE` 请求发往非本地提供方。配置外部 `CLOUD_REASONING` 后，脱敏 JD 或已审核事实可用于推理。
+- 职位与项目事实用 `job_descriptions`、`evidence_items`、`discovery_sessions`。
+- 隐私规则与调用审计用 `privacy_rules`、`llm_audit_logs`。
+- 候选人、风格与版本用 `candidate_profiles`、`resume_exemplars`、`resume_versions`。
+- 面试题用 `interview_questions`。
 
-简历要点通过 `evidence_ids` 引用证据，数字和单位须能在所引卡片中找到依据。生成面试题前重新检查证据审批状态和简历引用。
+[路由注册](../apps/api/src/custom_kit/routers/__init__.py)统一使用 `/api/v1` 前缀。完整契约见本机 [Swagger UI](http://127.0.0.1:8000/docs)。
 
-## 导出与评测
+| 路径 | 功能 |
+| --- | --- |
+| `/system` | 运行状态、模型配置与审计。健康检查另在 `/health` |
+| `/jds` | 职位入库、解析、技能与能力统计 |
+| `/privacy` | 脱敏规则与预览 |
+| `/evidence` | Git 扫描、文本导入、事实编辑与审批 |
+| `/discovery` | 多仓库会话、工具事件、命令审批与草稿入库 |
+| `/resumes` | 档案、风格示例、匹配诊断、改写、版本与导出 |
+| `/interviews` | 题库、模拟评估与复盘 |
 
-[pdf_renderer.py](../apps/api/src/custom_kit/pipelines/pdf_renderer.py) 将转义后的文本填入 [ATS 单栏模板](../templates/README.md)。导出 PDF 时优先使用进程环境中的 `CK_PDF_BROWSER_PATH`，否则查找本机 Chrome、Chromium 或 Edge。无头浏览器在隔离的临时用户目录中打印本地 HTML，结束后清理临时文件。默认 API 镜像不含浏览器。
+## 关键数据流
 
-[evals/run_evals.py](../evals/run_evals.py) 使用合成样本和进程内模拟模型调用生产流水线，检查隐私泄露与误报、证据引用和数字校验、岗位技能覆盖率及面试追问深度。详见[评测门槛](../evals/README.md)。
+**模型路由** 将 `LOCAL_SENSITIVE` 交给本地层（如 Ollama），`CLOUD_REASONING` 交给云端推理层，默认两层均为 `mock`。
+DeepSeek 使用 Chat Completions，OpenAI 默认使用 Responses API（`/v1/responses`）。请求可覆盖模型及支持的推理强度。
+审计记录任务、层级、服务商、模型、审批标记和 token 用量。
+
+**Discovery** 的 `repo_agent` 在 1–10 个仓库上调用 `repo_tools` 只读沙箱，SSE 推送工具轨迹。白名单测试命令默认暂停等待人工审批。
+`local_only` 走本地层，`cloud_redacted` 先脱敏用户输入与工具结果，默认 `cloud_direct` 可向云端传递原文。
+草稿入库后进入[证据审批流程](adr/0002-three-layer-privacy-firewall.md)，会话授权与证据审批相互独立。
+
+**Resume V3** 以 JD、已批准事实和风格指南生成草稿，校验证据 ID 和数字依据，可追加第二轮招聘官审稿。
+四态对齐区分已满足、表述不足、术语错位和缺口。本地档案在组装简历时合并。
+[共享 A4 模板](../templates/README.md)提供 `classic`、`latex`、`modern` 三款主题，供预览、HTML 和 PDF 使用。
